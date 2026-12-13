@@ -1,5 +1,7 @@
 # Convertisseur
 
+> Aussi dans ce dépôt : **[Ma Voix](https://noahsnow20.github.io/Convertisseur/voix/)**, une app de communication par pictogrammes pour les personnes qui ne peuvent pas parler (fonctionne hors connexion).
+
 Convertisseur et compresseur de fichiers qui tourne entièrement sur l'appareil, même sans connexion.
 
 **Ouvrir l'app :** https://noahsnow20.github.io/convertisseur/

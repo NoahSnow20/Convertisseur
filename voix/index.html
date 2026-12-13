@@ -1,0 +1,384 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Ma Voix</title>
+<meta name="claude:search" content="Ma Voix est une application de communication pour les personnes qui ne peuvent pas parler : on touche des pictogrammes colorés pour composer une phrase que l'appareil prononce à voix haute. Elle propose aussi des phrases d'urgence et de santé traduites en six langues à montrer à un soignant, une carte du corps pour indiquer où l'on a mal et à quel point, un clavier avec prédiction de mots et un mode de défilement automatique pour une seule touche. C'est un tableau de communication alternative et augmentée (CAA), comme un tableau de pictogrammes parlant.">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="apple-touch-icon" href="apple-touch-icon.png">
+<link rel="icon" href="icon-192.png">
+<meta name="theme-color" content="#14181f">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="Ma Voix">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Atkinson+Hyperlegible:wght@400;700&display=swap" rel="stylesheet">
+<style>
+:root{color-scheme:light;--bg:#fff;--ink:#14181f;--mute:#56606c;--line:#e2e6eb;--card:#f4f6f9;--bar:#14181f;--barink:#fff;
+--pe:#f5c400;--ac:#2fb350;--de:#2e8ce6;--no:#f08a24;--so:#e8559a;--qu:#8a5cf0;--red:#e0312b;--ts:96px}
+@media(prefers-color-scheme:dark){:root:not([data-theme=light]){color-scheme:dark;--bg:#11151b;--ink:#f1f3f6;--mute:#a8b1bc;--line:#2a323c;--card:#1a2029;--bar:#000;--barink:#fff}}
+:root[data-theme=dark]{color-scheme:dark;--bg:#11151b;--ink:#f1f3f6;--mute:#a8b1bc;--line:#2a323c;--card:#1a2029;--bar:#000;--barink:#fff}
+*{box-sizing:border-box;min-width:0}
+html,body{height:100%}
+body{margin:0;background:var(--bg);color:var(--ink);font:18px/1.45 "Atkinson Hyperlegible",system-ui,sans-serif;overflow-x:clip;display:flex;flex-direction:column}
+button{font:inherit;color:inherit;cursor:pointer}
+button:focus-visible,input:focus-visible,textarea:focus-visible,select:focus-visible{outline:4px solid var(--qu);outline-offset:2px}
+/* sentence strip */
+#top{position:sticky;top:0;z-index:5;background:var(--bar);color:var(--barink);padding:10px 10px 8px}
+#strip{display:flex;gap:8px;align-items:stretch}
+#sent{flex:1;min-height:72px;background:#fff;color:#14181f;border-radius:16px;display:flex;flex-wrap:wrap;gap:6px;align-items:center;padding:8px 10px;overflow:auto;max-height:150px;cursor:pointer;border:0;text-align:left}
+#sent:empty::before{content:"Touche des images pour faire une phrase";color:#7a8592;font-size:17px}
+.w{display:inline-flex;align-items:center;gap:4px;background:#f1f3f6;border-radius:10px;padding:4px 8px;font-size:20px;font-weight:700}
+.w i{font-style:normal;font-size:24px}
+.tb{display:flex;flex-direction:column;gap:6px}
+.big{min-width:84px;min-height:72px;border-radius:16px;border:0;font-weight:700;font-size:18px;display:grid;place-items:center;padding:6px 10px;line-height:1.1}
+#say{background:var(--ac);color:#fff;font-size:20px}
+.sm{min-height:33px;border-radius:10px;border:0;background:#323944;color:#fff;font-weight:700;font-size:15px;padding:4px 10px}
+#quick{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:6px;margin-top:8px}
+#quick button{border:0;border-radius:12px;min-height:52px;font-weight:700;font-size:17px;display:flex;align-items:center;justify-content:center;gap:6px;color:#14181f}
+#quick i{font-style:normal;font-size:22px}
+@media(max-width:560px){#quick button{flex-direction:column;gap:0;font-size:14px;min-height:56px;line-height:1.1;padding:4px 2px}#quick i{font-size:20px}#sent{min-height:60px}.big{min-height:60px}#say{font-size:18px}}
+/* tabs */
+nav{display:flex;gap:4px;overflow-x:auto;padding:8px 10px 0;background:var(--bg);border-bottom:2px solid var(--line)}
+nav button{flex:none;border:0;background:none;padding:10px 14px;font-weight:700;border-radius:12px 12px 0 0;min-height:48px;color:var(--mute)}
+nav button[aria-selected=true]{background:var(--card);color:var(--ink);box-shadow:inset 0 -4px 0 var(--qu)}
+main{flex:1;padding:12px 10px 40px;max-width:1240px;width:100%;margin:0 auto}
+section[hidden]{display:none}
+/* board */
+.cats{display:flex;gap:6px;overflow-x:auto;padding-bottom:8px}
+.cats button{flex:none;border:3px solid var(--c,var(--line));background:var(--bg);border-radius:99px;padding:6px 14px;font-weight:700;min-height:44px}
+.cats button[aria-pressed=true]{background:var(--c,var(--ink));color:#fff}
+#grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(var(--ts),1fr));gap:8px}
+.tile{position:relative;aspect-ratio:1/1;border-radius:16px;border:4px solid var(--c);background:color-mix(in srgb,var(--c) 16%,var(--bg));display:flex;flex-direction:column;align-items:center;justify-content:center;gap:2px;padding:4px;font-weight:700;font-size:calc(var(--ts)*.17);line-height:1.1;text-align:center;transition:transform .08s}
+.tile:active{transform:scale(.94)}
+.tile i{font-style:normal;font-size:calc(var(--ts)*.42);line-height:1}
+.tile .x{position:absolute;top:2px;right:4px;font-size:14px;opacity:.7}
+.scan{outline:6px solid var(--red)!important;outline-offset:2px;transform:scale(1.04)}
+/* phrases */
+.ph{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,260px),1fr));gap:8px}
+.ph button{display:flex;gap:10px;align-items:center;text-align:left;border:2px solid var(--line);background:var(--card);border-radius:14px;padding:10px 12px;min-height:60px;font-weight:700}
+.ph button i{font-style:normal;font-size:28px;flex:none}
+.ph button small{display:block;font-weight:400;color:var(--mute);font-size:15px}
+h2{font-size:22px;margin:18px 0 8px}
+.row{display:flex;gap:10px;flex-wrap:wrap;align-items:center}
+select,input[type=text],textarea{font:inherit;font-size:18px;padding:10px 12px;border:2px solid var(--ink);border-radius:12px;background:var(--bg);color:var(--ink);min-height:48px}
+.btn{border:2px solid var(--ink);background:var(--bg);border-radius:12px;padding:10px 16px;font-weight:700;min-height:48px}
+.btn.go{background:var(--ac);border-color:var(--ac);color:#fff}
+.btn.red{background:var(--red);border-color:var(--red);color:#fff}
+.small{font-size:15px;color:var(--mute)}
+/* body */
+#body{display:grid;grid-template-columns:minmax(0,300px) minmax(0,1fr);gap:16px;align-items:start}
+@media(max-width:640px){#body{grid-template-columns:1fr}}
+#bodysvg{width:100%;max-width:300px;height:auto;display:block;margin:0 auto}
+#bodysvg .z{fill:var(--red);fill-opacity:.0;stroke:none;cursor:pointer}
+#bodysvg .z:hover,#bodysvg .z.on{fill-opacity:.45}
+#bodysvg .sil{fill:color-mix(in srgb,var(--de) 22%,var(--bg));stroke:var(--ink);stroke-width:3;stroke-linejoin:round}#bodysvg .fc{fill:var(--ink);pointer-events:none}#bodysvg .mo{fill:none;stroke:var(--ink);stroke-width:3;stroke-linecap:round}
+.parts{display:flex;flex-wrap:wrap;gap:6px}
+.parts button{border:2px solid var(--line);background:var(--card);border-radius:99px;padding:6px 12px;min-height:44px;font-weight:700}
+.parts button[aria-pressed=true]{background:var(--red);border-color:var(--red);color:#fff}
+#scale{display:grid;grid-template-columns:repeat(11,minmax(0,1fr));gap:4px;margin-top:8px}
+#scale button{border:0;border-radius:10px;min-height:52px;font-weight:700;font-size:18px;color:#14181f}
+#scale button[aria-pressed=true]{outline:4px solid var(--ink);outline-offset:2px}
+#face{font-size:44px;line-height:1}
+/* keyboard */
+#txt{width:100%;min-height:110px;resize:vertical;font-size:22px}
+#pred{display:flex;gap:6px;flex-wrap:wrap;margin:8px 0}
+#pred button{border:2px solid var(--de);background:color-mix(in srgb,var(--de) 14%,var(--bg));border-radius:12px;padding:8px 14px;font-weight:700;min-height:48px;font-size:19px}
+/* card overlay */
+#card{position:fixed;inset:0;z-index:20;background:var(--bg);display:flex;flex-direction:column;padding:18px;gap:12px}
+#card[hidden]{display:none}
+#card .main{flex:1;display:flex;flex-direction:column;justify-content:center;gap:16px;text-align:center;border:8px solid var(--red);border-radius:24px;padding:18px;overflow:auto}
+#card.alarm .main{animation:alarm 1s steps(2) infinite}
+@keyframes alarm{50%{border-color:var(--pe)}}
+#card .em{font-size:72px;line-height:1}
+#card .tr{font-size:clamp(30px,8vw,64px);font-weight:700;line-height:1.15}
+#card .fr{font-size:clamp(18px,4vw,26px);color:var(--mute)}
+.hist{display:grid;gap:6px}
+.hist button{text-align:left;border:2px solid var(--line);background:var(--card);border-radius:12px;padding:10px 12px;font-weight:700;min-height:48px}
+details{margin-top:10px}summary{font-weight:700;cursor:pointer;min-height:40px}
+.set{display:grid;gap:14px;max-width:640px}
+.set label{display:grid;gap:4px;font-weight:700}
+input[type=range]{width:100%;accent-color:var(--qu);height:36px}
+#scanhit{position:fixed;inset:auto 0 0 0;z-index:15;min-height:96px;border:0;background:var(--red);color:#fff;font-size:22px;font-weight:700}
+#scanhit[hidden]{display:none}
+.toast{position:fixed;left:50%;bottom:20px;transform:translateX(-50%);background:var(--ink);color:var(--bg);padding:10px 16px;border-radius:12px;z-index:30;font-weight:700;max-width:90vw;text-align:center}
+@media(prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
+</style>
+</head>
+<body>
+<div id="top">
+ <div id="strip">
+  <button id="sent" aria-label="Phrase en cours, touche pour la dire" aria-live="polite"></button>
+  <div class="tb"><button id="say" class="big" aria-label="Dire la phrase">Dire</button><div class="row" style="gap:6px;flex-wrap:nowrap"><button class="sm" id="back" aria-label="Effacer le dernier mot">⌫</button><button class="sm" id="clr" aria-label="Tout effacer">✕</button></div></div>
+ </div>
+ <div id="quick"></div>
+</div>
+<nav role="tablist" id="tabs"></nav>
+<main>
+ <section id="t-board">
+  <div class="cats" id="cats"></div>
+  <div id="grid"></div>
+  <details><summary>Ajouter mon propre mot</summary>
+   <div class="row" style="margin-top:8px"><input type="text" id="nw" placeholder="Mot ou phrase" aria-label="Mot ou phrase"><input type="text" id="ne" placeholder="Image (un émoji)" aria-label="Image" style="width:150px"><select id="nk" aria-label="Couleur"><option value="no">Chose</option><option value="pe">Personne</option><option value="ac">Action</option><option value="de">Description</option><option value="so">Social</option><option value="qu">Question</option></select><button class="btn go" id="nadd">Ajouter</button></div>
+   <p class="small">Il apparaît dans « Mes mots ». Pour en retirer un, touche-le longuement.</p>
+  </details>
+ </section>
+ <section id="t-phr" hidden>
+  <div class="row"><label for="lang"><b>Langue de la personne en face</b></label><select id="lang"></select></div>
+  <p class="small" style="margin:6px 0 0">Touche une phrase : elle s'affiche en grand dans les deux langues et l'appareil la dit dans la langue choisie. Traductions faites par Claude, à faire vérifier avant un usage médical important.</p>
+  <div id="phrases"></div>
+ </section>
+ <section id="t-pain" hidden>
+  <div id="body">
+   <svg id="bodysvg" viewBox="0 0 200 420" role="img" aria-label="Corps humain : touche l'endroit qui fait mal"></svg>
+   <div>
+    <h2 style="margin-top:0">Où as-tu mal ?</h2>
+    <div class="parts" id="parts"></div>
+    <h2>À quel point ? <span id="face" aria-hidden="true"></span></h2>
+    <div id="scale"></div>
+    <p class="small" id="painTxt" style="font-size:18px;color:var(--ink);font-weight:700;min-height:28px"></p>
+    <div class="row"><button class="btn go" id="painSay">Dire</button><button class="btn" id="painShow">Montrer en grand</button><button class="btn" id="painAdd">Ajouter à la phrase</button></div>
+   </div>
+  </div>
+ </section>
+ <section id="t-kbd" hidden>
+  <textarea id="txt" placeholder="Écris ici, puis touche Dire" aria-label="Texte à dire"></textarea>
+  <div id="pred" aria-label="Mots proposés"></div>
+  <div class="row"><button class="btn go" id="kSay">Dire</button><button class="btn" id="kShow">Montrer en grand</button><button class="btn" id="kClr">Effacer</button></div>
+  <h2>Déjà dit</h2>
+  <div class="hist" id="hist"></div>
+ </section>
+ <section id="t-set" hidden>
+  <div class="set">
+   <label>Taille des images<input type="range" id="sz" min="70" max="200" step="5"></label>
+   <label>Vitesse de la voix<input type="range" id="rate" min="0.5" max="1.5" step="0.05"></label>
+   <label>Voix française<select id="voice"></select></label>
+   <label style="display:flex;gap:10px;align-items:center;font-weight:700"><input type="checkbox" id="auto" style="width:26px;height:26px"> Dire chaque mot quand je le touche</label>
+   <div>
+    <label style="display:flex;gap:10px;align-items:center;font-weight:700"><input type="checkbox" id="scanOn" style="width:26px;height:26px"> Défilement automatique (une seule touche)</label>
+    <p class="small" style="margin:4px 0 0">Les images s'allument l'une après l'autre. Touche la grande barre rouge, ou appuie sur Espace ou sur un contacteur, pour choisir celle qui est allumée. Fait pour les personnes qui ne peuvent toucher qu'un seul bouton.</p>
+   </div>
+   <label>Vitesse du défilement : <span id="spv"></span><input type="range" id="sp" min="0.6" max="4" step="0.1"></label>
+   <p class="small">Tout reste sur cet appareil. Rien n'est envoyé sur internet.</p>
+  </div>
+ </section>
+</main>
+<button id="scanhit" hidden>Choisir</button>
+<div id="card" hidden role="dialog" aria-modal="true" aria-label="Message en grand">
+ <div class="main"><div class="em" id="cEm"></div><div class="tr" id="cTr"></div><div class="fr" id="cFr"></div></div>
+ <div class="row" style="justify-content:center"><button class="btn go" id="cSay" style="font-size:22px;padding:14px 26px">Dire</button><button class="btn" id="cClose" style="font-size:22px;padding:14px 26px">Fermer</button></div>
+</div>
+<script>
+{
+const $=s=>document.querySelector(s),$$=s=>[...document.querySelectorAll(s)];
+const esc=s=>String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const store={get(k,d){try{const v=localStorage.getItem('mavoix.'+k);return v==null?d:JSON.parse(v)}catch(e){return d}},set(k,v){try{localStorage.setItem('mavoix.'+k,JSON.stringify(v))}catch(e){}}};
+function toast(m){const t=document.createElement('div');t.className='toast';t.textContent=m;document.body.appendChild(t);setTimeout(()=>t.remove(),2600)}
+
+/* ---------- vocabulary (Fitzgerald key colours, the standard in AAC) ---------- */
+const K={pe:'Personnes',ac:'Actions',no:'Choses',de:'Descriptions',so:'Social',qu:'Questions'};
+const W=[
+['pe','🙋','je'],['pe','🫵','tu'],['pe','👦','il'],['pe','👧','elle'],['pe','👥','nous'],['pe','👩','maman'],['pe','👨','papa'],['pe','🧑‍⚕️','docteur'],['pe','🧑‍🤝‍🧑','ami'],['pe','👵','mamie'],
+['ac','🙏','veux'],['ac','🚫','ne veux pas'],['ac','❤️','aime'],['ac','👎','n\'aime pas'],['ac','🚶','aller'],['ac','🍴','manger'],['ac','🥤','boire'],['ac','🧸','jouer'],['ac','😴','dormir'],['ac','👀','regarder'],['ac','👂','écouter'],['ac','🤝','aider'],['ac','✋','arrêter'],['ac','🎁','donner'],['ac','👋','venir'],['ac','🚪','sortir'],['ac','🛁','laver'],['ac','📖','lire'],['ac','🤗','câlin'],['ac','⏸️','pause'],
+['no','💧','eau'],['no','🍽️','repas'],['no','🍎','fruit'],['no','🍫','goûter'],['no','🚽','toilettes'],['no','🛏️','lit'],['no','🏠','maison'],['no','🏫','école'],['no','📱','téléphone'],['no','📺','télé'],['no','🎵','musique'],['no','🎮','jeu'],['no','📚','livre'],['no','🌳','dehors'],['no','🚗','voiture'],['no','💊','médicament'],['no','👕','vêtements'],['no','🐶','chien'],
+['de','👍','bien'],['de','🤕','mal'],['de','🔼','grand'],['de','🔽','petit'],['de','🔥','chaud'],['de','❄️','froid'],['de','➕','encore'],['de','✅','fini'],['de','⚡','vite'],['de','🐢','doucement'],['de','😊','content'],['de','😢','triste'],['de','😠','en colère'],['de','😨','peur'],['de','🥱','fatigué'],['de','🤢','malade'],
+['so','👋','bonjour'],['so','🙏','merci'],['so','🫶','s\'il te plaît'],['so','👋','au revoir'],['so','😔','pardon'],['so','👍','oui'],['so','👎','non'],['so','💗','je t\'aime'],['so','🤷','je ne sais pas'],['so','⏳','attends'],
+['qu','❓','quoi ?'],['qu','📍','où ?'],['qu','🕒','quand ?'],['qu','🧑','qui ?'],['qu','🤔','pourquoi ?'],['qu','🔢','combien ?'],['qu','🛠️','comment ?']
+].map(([k,e,t],i)=>({id:'w'+i,k,e,t}));
+const QUICK=[['👍','Oui','var(--ac)','#fff'],['👎','Non','var(--red)','#fff'],['✋','Stop','var(--pe)','#14181f'],['🆘','Aide-moi','var(--no)','#14181f'],['🤕',"J'ai mal",'var(--so)','#fff']];
+
+/* ---------- phrases in 6 languages ---------- */
+const LANGS={fr:['Français','fr-FR'],en:['English','en-US'],es:['Español','es-ES'],ar:['العربية','ar-SA'],uk:['Українська','uk-UA'],pt:['Português','pt-BR']};
+const PH=[
+['Urgence',[
+['🆘',"J'ai besoin d'aide.","I need help.","Necesito ayuda.","أحتاج إلى مساعدة.","Мені потрібна допомога.","Preciso de ajuda."],
+['🚑',"Appelez une ambulance, s'il vous plaît.","Please call an ambulance.","Llame a una ambulancia, por favor.","من فضلك اتصل بالإسعاف.","Будь ласка, викличте швидку допомогу.","Por favor, chame uma ambulância."],
+['🗣️',"Je ne peux pas parler, mais je vous comprends.","I can't speak, but I understand you.","No puedo hablar, pero le entiendo.","لا أستطيع الكلام، لكنني أفهمك.","Я не можу говорити, але я вас розумію.","Não consigo falar, mas entendo você."],
+['😮‍💨',"J'ai du mal à respirer.","I have trouble breathing.","Me cuesta respirar.","أجد صعوبة في التنفس.","Мені важко дихати.","Estou com dificuldade para respirar."],
+['⚠️',"Je suis allergique à certains médicaments.","I am allergic to some medicines.","Tengo alergia a algunos medicamentos.","لدي حساسية من بعض الأدوية.","У мене алергія на деякі ліки.","Tenho alergia a alguns remédios."],
+['👨‍👩‍👧',"Prévenez ma famille, s'il vous plaît.","Please contact my family.","Avise a mi familia, por favor.","من فضلك اتصل بعائلتي.","Будь ласка, повідомте мою родину.","Por favor, avise minha família."]]],
+['Besoins',[
+['💧',"J'ai soif.","I'm thirsty.","Tengo sed.","أشعر بالعطش.","Я хочу пити.","Estou com sede."],
+['🍽️',"J'ai faim.","I'm hungry.","Tengo hambre.","أشعر بالجوع.","Я хочу їсти.","Estou com fome."],
+['🚻',"Je dois aller aux toilettes.","I need to go to the toilet.","Necesito ir al baño.","أحتاج إلى الذهاب إلى الحمام.","Мені потрібно в туалет.","Preciso ir ao banheiro."],
+['🛌',"J'ai besoin de me reposer.","I need to rest.","Necesito descansar.","أحتاج إلى الراحة.","Мені потрібно відпочити.","Preciso descansar."],
+['🥶',"J'ai froid.","I'm cold.","Tengo frío.","أشعر بالبرد.","Мені холодно.","Estou com frio."],
+['🥵',"J'ai chaud.","I'm hot.","Tengo calor.","أشعر بالحر.","Мені жарко.","Estou com calor."],
+['🔄',"Pouvez-vous m'aider à changer de position ?","Can you help me change position?","¿Puede ayudarme a cambiar de posición?","هل يمكنك مساعدتي على تغيير وضعيتي؟","Допоможіть мені змінити положення, будь ласка.","Pode me ajudar a mudar de posição?"],
+['💡',"Éteignez la lumière, s'il vous plaît.","Please turn off the light.","Apague la luz, por favor.","من فضلك أطفئ الضوء.","Будь ласка, вимкніть світло.","Por favor, apague a luz."],
+['🔇',"J'ai besoin de calme.","I need some quiet.","Necesito tranquilidad.","أحتاج إلى الهدوء.","Мені потрібна тиша.","Preciso de silêncio."]]],
+['Santé',[
+['🤕',"J'ai mal.","I'm in pain.","Tengo dolor.","أشعر بألم.","Мені боляче.","Estou com dor."],
+['🤢',"J'ai envie de vomir.","I feel nauseous.","Tengo náuseas.","أشعر بالغثيان.","Мене нудить.","Estou com náusea."],
+['😵‍💫',"J'ai la tête qui tourne.","I feel dizzy.","Tengo mareo.","أشعر بالدوار.","У мене паморочиться голова.","Estou com tontura."],
+['💉',"Quel médicament me donnez-vous ?","What medicine are you giving me?","¿Qué medicamento me está dando?","ما الدواء الذي تعطيني إياه؟","Які ліки ви мені даєте?","Que remédio você está me dando?"],
+['🩺',"Qu'est-ce que j'ai ?","What is wrong with me?","¿Qué me pasa?","ما الذي أعاني منه؟","Що зі мною?","O que eu tenho?"],
+['⏰',"Combien de temps vais-je attendre ?","How long will I have to wait?","¿Cuánto tiempo tendré que esperar?","كم من الوقت سأنتظر؟","Скільки мені чекати?","Quanto tempo vou ter que esperar?"],
+['🤰',"Je suis enceinte.","I am pregnant.","Estoy embarazada.","أنا حامل.","Я вагітна.","Estou grávida."],
+['🩸',"J'ai du diabète.","I have diabetes.","Tengo diabetes.","لدي مرض السكري.","У мене діабет.","Tenho diabetes."]]],
+['Ressenti',[
+['🙂',"Je vais bien.","I'm okay.","Estoy bien.","أنا بخير.","Зі мною все добре.","Estou bem."],
+['😨',"J'ai peur.","I'm scared.","Tengo miedo.","أشعر بالخوف.","Мені страшно.","Estou com medo."],
+['😢',"Je suis triste.","I'm sad.","Estoy triste.","أشعر بالحزن.","Мені сумно.","Estou triste."],
+['😠',"Je suis en colère.","I'm angry.","Siento enojo.","أشعر بالغضب.","Я злюся.","Sinto raiva."],
+['😕',"Je ne comprends pas.","I don't understand.","No entiendo.","لا أفهم.","Я не розумію.","Não entendo."],
+['🐢',"Parlez plus lentement, s'il vous plaît.","Please speak more slowly.","Hable más despacio, por favor.","من فضلك تكلم ببطء.","Будь ласка, говоріть повільніше.","Por favor, fale mais devagar."]]],
+['Réponses',[
+['👍',"Oui.","Yes.","Sí.","نعم.","Так.","Sim."],
+['👎',"Non.","No.","No.","لا.","Ні.","Não."],
+['🤷',"Je ne sais pas.","I don't know.","No sé.","لا أعرف.","Я не знаю.","Não sei."],
+['✋',"Arrêtez, s'il vous plaît.","Please stop.","Pare, por favor.","توقف من فضلك.","Зупиніться, будь ласка.","Pare, por favor."],
+['⏳',"Attendez un moment.","Wait a moment.","Espere un momento.","انتظر لحظة.","Зачекайте хвилинку.","Espere um momento."],
+['🙏',"Merci beaucoup.","Thank you very much.","Muchas gracias.","شكرا جزيلا.","Щиро дякую.","Muito obrigado."],
+['👋',"Bonjour.","Hello.","Hola.","مرحبا.","Добрий день.","Olá."],
+['🔁',"Pouvez-vous répéter ?","Can you repeat that?","¿Puede repetir?","هل يمكنك أن تكرر؟","Можете повторити?","Pode repetir?"],
+['✍️',"Pouvez-vous l'écrire ?","Can you write it down?","¿Puede escribirlo?","هل يمكنك كتابته؟","Можете це написати?","Pode escrever?"],
+['🌍',"Avez-vous un interprète ?","Do you have an interpreter?","¿Tienen un intérprete?","هل يوجد مترجم؟","У вас є перекладач?","Vocês têm um intérprete?"],
+['📍',"Où suis-je ?","Where am I?","¿Dónde estoy?","أين أنا؟","Де я?","Onde estou?"]]]
+];
+const LK=['fr','en','es','ar','uk','pt'];
+/* body parts: [id, x, y, r, fr, en, es, ar, uk, pt] */
+const PAIN_T={fr:"J'ai mal {x}.",en:"I have pain in my {x}.",es:"Tengo dolor en {x}.",ar:"أشعر بألم في {x}.",uk:"Болить: {x}.",pt:"Estou com dor {x}."};
+const LEVEL_T={fr:"Douleur : {n} sur 10.",en:"Pain: {n} out of 10.",es:"Dolor: {n} de 10.",ar:"الألم: {n} من 10.",uk:"Біль: {n} з 10.",pt:"Dor: {n} de 10."};
+const PARTS=[
+['tete',100,38,26,'à la tête','head','la cabeza','رأسي','голова','na cabeça'],
+['yeux',100,34,0,'aux yeux','eyes','los ojos','عينيّ','очі','nos olhos'],
+['oreille',72,40,0,"à l'oreille",'ear','el oído','أذني','вухо','no ouvido'],
+['dents',100,52,0,'aux dents','teeth','los dientes','أسناني','зуби','nos dentes'],
+['gorge',100,74,12,'à la gorge','throat','la garganta','حلقي','горло','na garganta'],
+['poitrine',100,118,28,'à la poitrine','chest','el pecho','صدري','груди','no peito'],
+['ventre',100,172,26,'au ventre','stomach','el vientre','بطني','живіт','na barriga'],
+['dos',100,145,0,'au dos','back','la espalda','ظهري','спина','nas costas'],
+['bras',44,140,16,'au bras','arm','el brazo','ذراعي','рука','no braço'],
+['main',30,212,13,'à la main','hand','la mano','يدي','долоня','na mão'],
+['jambe',78,268,18,'à la jambe','leg','la pierna','ساقي','нога','na perna'],
+['genou',122,300,14,'au genou','knee','la rodilla','ركبتي','коліно','no joelho'],
+['pied',78,398,15,'au pied','foot','el pie','قدمي','стопа','no pé']
+];
+const FACES=['😀','🙂','🙂','😐','😐','😕','😟','😣','😖','😫','😭'];
+/* frequent French words for prediction */
+const DICT="je j'ai tu il elle nous vous ils on suis es est sommes êtes sont ai as a avons avez ont veux veut voudrais peux peut dois doit vais va allons fais fait mal bien très pas plus encore aussi oui non merci bonjour bonsoir au revoir pardon s'il vous plaît te plaît aide aider besoin envie faim soif froid chaud fatigué fatiguée malade douleur tête ventre dos gorge médicament médecin docteur infirmier infirmière hôpital toilettes eau manger boire dormir lit maison école travail famille maman papa frère sœur ami amie enfant aujourd'hui demain hier maintenant après avant tout de suite matin midi soir nuit heure minute peur triste content contente heureux heureuse colère calme bruit lumière téléphone appeler parler comprends comprendre répéter écrire lire regarder écouter attendre venir partir rester sortir dehors dedans ici là où quand pourquoi comment combien qui quoi quel quelle avec sans pour dans sur sous le la les un une des du de et ou mais parce que donc alors si ne rien personne quelqu'un quelque chose chose temps vite lentement doucement beaucoup peu trop assez stop arrête arrêter continuer fini commencer jouer musique télé film jeu livre voiture bus train rendez-vous argent carte clé sac vêtements chaussures douche bain laver brosser dents changer position couverture oreiller fenêtre porte ouvrir fermer allumer éteindre".split(' ');
+
+/* ---------- state ---------- */
+let sent=[];let custom=store.get('custom',[]);let hist=store.get('hist',[]);
+const S=Object.assign({sz:96,rate:1,auto:true,scan:false,sp:1.5,lang:'en',voice:''},store.get('set',{}));
+const saveS=()=>store.set('set',S);
+document.documentElement.style.setProperty('--ts',S.sz+'px');
+
+/* ---------- speech ---------- */
+const synth=window.speechSynthesis;let voices=[];
+function loadVoices(){voices=synth?synth.getVoices():[];const fr=voices.filter(v=>/^fr/i.test(v.lang));$('#voice').innerHTML='<option value="">Automatique</option>'+fr.map(v=>`<option value="${esc(v.name)}"${v.name==S.voice?' selected':''}>${esc(v.name)} (${esc(v.lang)})</option>`).join('')}
+if(synth){loadVoices();synth.onvoiceschanged=loadVoices}
+function speak(text,lang='fr'){
+ if(!text)return;if(!synth){toast("Cet appareil ne sait pas parler : montre l'écran.");return}
+ synth.cancel();const u=new SpeechSynthesisUtterance(text);const code=LANGS[lang][1];u.lang=code;u.rate=S.rate;
+ let v=lang=='fr'&&S.voice?voices.find(x=>x.name==S.voice):null;if(!v)v=voices.find(x=>x.lang.replace('_','-').toLowerCase()==code.toLowerCase())||voices.find(x=>x.lang.toLowerCase().startsWith(lang));
+ if(v)u.voice=v;else if(voices.length&&lang!='fr')toast(`Pas de voix ${LANGS[lang][0]} sur cet appareil : montre l'écran.`);
+ synth.speak(u)}
+
+/* ---------- top: sentence + quick bar ---------- */
+function renderSent(){$('#sent').innerHTML=sent.map(w=>`<span class="w">${w.e?`<i aria-hidden="true">${esc(w.e)}</i>`:''}${esc(w.t)}</span>`).join('')}
+const sentText=()=>sent.map(w=>w.t).join(' ');
+function addWord(w){sent.push({e:w.e,t:w.t});renderSent();if(S.auto)speak(w.t);const s=$('#sent');s.scrollTop=s.scrollHeight}
+function sayAll(){const t=sentText();if(!t)return;speak(t);remember(t)}
+function remember(t){hist=[t,...hist.filter(x=>x!=t)].slice(0,30);store.set('hist',hist);renderHist()}
+$('#say').onclick=sayAll;$('#sent').onclick=sayAll;
+$('#back').onclick=()=>{sent.pop();renderSent()};$('#clr').onclick=()=>{sent=[];renderSent()};
+$('#quick').innerHTML=QUICK.map(([e,t,bg,fg],i)=>`<button data-q="${i}" style="background:${bg};color:${fg}"><i aria-hidden="true">${e}</i>${t}</button>`).join('');
+$('#quick').onclick=e=>{const b=e.target.closest('[data-q]');if(!b)return;const t=QUICK[b.dataset.q][1];speak(t);remember(t);if(b.dataset.q==4)openTab('pain')};
+
+/* ---------- tabs ---------- */
+const TABS=[['board','Parler'],['phr','Phrases'],['pain','Douleur'],['kbd','Clavier'],['set','Réglages']];
+$('#tabs').innerHTML=TABS.map(([id,l])=>`<button role="tab" data-t="${id}" aria-controls="t-${id}">${l}</button>`).join('');
+function openTab(id){TABS.forEach(([t])=>{$('#t-'+t).hidden=t!=id;$(`[data-t=${t}]`).setAttribute('aria-selected',t==id)});store.set('tab',id);if(S.scan)restartScan()}
+$('#tabs').onclick=e=>{const b=e.target.closest('[data-t]');if(b)openTab(b.dataset.t)};
+
+/* ---------- board ---------- */
+let cat=store.get('cat','all');
+function renderCats(){const list=[['all','Tout','var(--ink)'],...Object.entries(K).map(([k,l])=>[k,l,`var(--${k})`]),['mine','Mes mots','var(--qu)']];
+ $('#cats').innerHTML=list.map(([k,l,c])=>`<button data-c="${k}" style="--c:${c}" aria-pressed="${cat==k}">${l}</button>`).join('')}
+function items(){if(cat=='mine')return custom;if(cat=='all')return[...W,...custom];return[...W,...custom].filter(w=>w.k==cat)}
+function renderGrid(){const it=items();$('#grid').innerHTML=it.length?it.map(w=>`<button class="tile" data-id="${esc(w.id)}" style="--c:var(--${w.k})" aria-label="${esc(w.t)}"><i aria-hidden="true">${esc(w.e||'💬')}</i><span>${esc(w.t)}</span>${w.mine?'<span class="x" aria-hidden="true">★</span>':''}</button>`).join(''):'<p class="small">Aucun mot ici pour l\'instant. Ajoute les tiens juste en dessous.</p>';if(S.scan)restartScan()}
+$('#cats').onclick=e=>{const b=e.target.closest('[data-c]');if(!b)return;cat=b.dataset.c;store.set('cat',cat);renderCats();renderGrid()};
+const byId=id=>[...W,...custom].find(w=>w.id==id);
+let press=null;
+$('#grid').addEventListener('pointerdown',e=>{const b=e.target.closest('.tile');if(!b)return;const w=byId(b.dataset.id);if(w&&w.mine)press=setTimeout(()=>{press='long';askRemove(w)},700)});
+['pointerup','pointerleave','pointercancel'].forEach(t=>$('#grid').addEventListener(t,()=>{if(press&&press!='long')clearTimeout(press)}));
+$('#grid').onclick=e=>{const b=e.target.closest('.tile');if(!b)return;if(press=='long'){press=null;return}press=null;const w=byId(b.dataset.id);if(w)addWord(w)};
+function askRemove(w){const ok=document.createElement('div');ok.className='toast';ok.innerHTML=`Retirer « ${esc(w.t)} » ? <button class="sm" id="rmY" style="margin-left:8px;background:var(--red)">Retirer</button> <button class="sm" id="rmN">Garder</button>`;document.body.appendChild(ok);
+ ok.querySelector('#rmY').onclick=()=>{custom=custom.filter(x=>x.id!=w.id);store.set('custom',custom);renderGrid();ok.remove()};ok.querySelector('#rmN').onclick=()=>ok.remove();setTimeout(()=>ok.remove(),6000)}
+$('#nadd').onclick=()=>{const t=$('#nw').value.trim();if(!t){$('#nw').focus();return}const w={id:'c'+Date.now(),k:$('#nk').value,e:[...$('#ne').value.trim()].slice(0,4).join('')||'💬',t,mine:true};custom.push(w);store.set('custom',custom);$('#nw').value='';$('#ne').value='';cat='mine';store.set('cat',cat);renderCats();renderGrid();toast('Ajouté à « Mes mots »')};
+
+/* ---------- phrases & card ---------- */
+$('#lang').innerHTML=Object.entries(LANGS).filter(([k])=>k!='fr').map(([k,[n]])=>`<option value="${k}"${k==S.lang?' selected':''}>${n}</option>`).join('')+`<option value="fr"${S.lang=='fr'?' selected':''}>Français (même langue)</option>`;
+$('#lang').onchange=()=>{S.lang=$('#lang').value;saveS();renderPhrases()};
+function renderPhrases(){const L=LK.indexOf(S.lang);
+ $('#phrases').innerHTML=PH.map(([g,list],gi)=>`<h2>${g}</h2><div class="ph">${list.map((p,i)=>`<button data-p="${gi}.${i}"><i aria-hidden="true">${p[0]}</i><span>${esc(p[1])}${S.lang!='fr'?`<small dir="auto">${esc(p[1+L])}</small>`:''}</span></button>`).join('')}</div>`).join('')}
+$('#phrases').onclick=e=>{const b=e.target.closest('[data-p]');if(!b)return;const[g,i]=b.dataset.p.split('.').map(Number),p=PH[g][1][i],L=LK.indexOf(S.lang);showCard(p[0],p[1+L],p[1],S.lang,g==0&&i<3);remember(p[1])};
+let cardSay=null;
+function showCard(em,tr,fr,lang,alarm){$('#cEm').textContent=em||'';const c=$('#cTr');c.textContent=tr;c.dir=lang=='ar'?'rtl':'ltr';c.lang=LANGS[lang][1];$('#cFr').textContent=lang=='fr'?'':fr;
+ $('#card').classList.toggle('alarm',!!alarm);$('#card').hidden=false;cardSay=()=>speak(tr,lang);cardSay();$('#cClose').focus()}
+$('#cSay').onclick=()=>cardSay&&cardSay();$('#cClose').onclick=()=>{$('#card').hidden=true;if(synth)synth.cancel()};
+document.addEventListener('keydown',e=>{if(e.key=='Escape'&&!$('#card').hidden)$('#cClose').click()});
+
+/* ---------- pain ---------- */
+let part=null,level=null;
+function drawBody(){const z=PARTS.filter(p=>p[3]).map(p=>`<circle class="z${part==p[0]?' on':''}" data-b="${p[0]}" cx="${p[1]}" cy="${p[2]}" r="${p[3]+6}"><title>${p[4]}</title></circle>`).join('');
+ $('#bodysvg').innerHTML=`<g class="sil">
+ <circle cx="100" cy="40" r="28"/><path d="M90 66h20v14H90z"/>
+ <path d="M60 86q40-14 80 0l10 10 22 96-4 34h-16l-12-70-4 16 4 64-4 6H64l-4-6 4-64-4-16-12 70H32l-4-34 22-96z"/>
+ <path d="M64 232h72l-4 80 2 80h-28l-6-150-6 150H66l2-80z"/></g>
+ <g class="fc"><circle cx="90" cy="36" r="3"/><circle cx="110" cy="36" r="3"/><path d="M90 52q10 7 20 0" class="mo"/></g>${z}`}
+function renderParts(){$('#parts').innerHTML=PARTS.map(p=>`<button data-b="${p[0]}" aria-pressed="${part==p[0]}">${p[4].replace(/^(à la |au |aux |à l')/,'')}</button>`).join('')}
+const colorOf=n=>`hsl(${120-n*12} 75% ${n>6?55:50}%)`;
+$('#scale').innerHTML=[...Array(11)].map((_,n)=>`<button data-n="${n}" style="background:${colorOf(n)}" aria-pressed="false" aria-label="Douleur ${n} sur 10">${n}</button>`).join('');
+function painText(lang){const p=PARTS.find(x=>x[0]==part),L=LK.indexOf(lang);let t='';if(p)t=PAIN_T[lang].replace('{x}',p[4+L]);if(level!=null)t+=(t?' ':'')+LEVEL_T[lang].replace('{n}',level);return t}
+function renderPain(){drawBody();renderParts();$$('#scale button').forEach(b=>b.setAttribute('aria-pressed',b.dataset.n==level));$('#face').textContent=level==null?'':FACES[level];$('#painTxt').textContent=painText('fr')||'Touche le corps ou un mot, puis choisis un chiffre.'}
+document.addEventListener('click',e=>{const b=e.target.closest('[data-b]');if(b&&$('#t-pain').contains(b)){part=b.dataset.b;renderPain();speak(painText('fr'))}});
+$('#scale').onclick=e=>{const b=e.target.closest('[data-n]');if(!b)return;level=+b.dataset.n;renderPain();speak(String(level))};
+$('#painSay').onclick=()=>{const t=painText('fr');if(t){speak(t);remember(t)}};
+$('#painShow').onclick=()=>{const t=painText(S.lang);if(t)showCard(level==null?'🤕':FACES[level],t,painText('fr'),S.lang,level>=8)};
+$('#painAdd').onclick=()=>{const t=painText('fr');if(t){sent.push({e:'🤕',t});renderSent();toast('Ajouté à la phrase')}};
+
+/* ---------- keyboard ---------- */
+const txt=$('#txt');const freq=store.get('freq',{});
+function renderPred(){const m=txt.value.match(/([\p{L}'-]*)$/u),pre=(m?m[1]:'').toLowerCase();
+ const pool=[...new Set([...Object.keys(freq).sort((a,b)=>freq[b]-freq[a]),...DICT])];
+ const out=(pre?pool.filter(w=>w.startsWith(pre)&&w!=pre):pool).slice(0,6);
+ $('#pred').innerHTML=out.map(w=>`<button data-w="${esc(w)}">${esc(w)}</button>`).join('')}
+$('#pred').onclick=e=>{const b=e.target.closest('[data-w]');if(!b)return;txt.value=txt.value.replace(/([\p{L}'-]*)$/u,'')+b.dataset.w+' ';txt.focus();renderPred()};
+txt.oninput=renderPred;
+function learn(t){t.toLowerCase().match(/[\p{L}'-]{2,}/gu)?.forEach(w=>freq[w]=(freq[w]||0)+1);store.set('freq',freq)}
+$('#kSay').onclick=()=>{const t=txt.value.trim();if(t){speak(t);remember(t);learn(t)}};
+$('#kShow').onclick=()=>{const t=txt.value.trim();if(t){showCard('💬',t,'','fr');learn(t)}};
+$('#kClr').onclick=()=>{txt.value='';renderPred();txt.focus()};
+function renderHist(){$('#hist').innerHTML=hist.length?hist.map((h,i)=>`<button data-h="${i}">${esc(h)}</button>`).join(''):'<p class="small">Les phrases dites apparaîtront ici, pour les redire en un geste.</p>'}
+$('#hist').onclick=e=>{const b=e.target.closest('[data-h]');if(b)speak(hist[b.dataset.h])};
+
+/* ---------- settings ---------- */
+$('#sz').value=S.sz;$('#rate').value=S.rate;$('#auto').checked=S.auto;$('#scanOn').checked=S.scan;$('#sp').value=S.sp;$('#spv').textContent=S.sp+' s';
+$('#sz').oninput=()=>{S.sz=+$('#sz').value;document.documentElement.style.setProperty('--ts',S.sz+'px');saveS()};
+$('#rate').oninput=()=>{S.rate=+$('#rate').value;saveS()};$('#rate').onchange=()=>speak('Voici ma voix.');
+$('#voice').onchange=()=>{S.voice=$('#voice').value;saveS();speak('Voici ma voix.')};
+$('#auto').onchange=()=>{S.auto=$('#auto').checked;saveS()};
+$('#sp').oninput=()=>{S.sp=+$('#sp').value;$('#spv').textContent=S.sp+' s';saveS();if(S.scan)restartScan()};
+$('#scanOn').onchange=()=>{S.scan=$('#scanOn').checked;saveS();S.scan?restartScan():stopScan()};
+
+/* ---------- single-switch scanning ---------- */
+let scanT=null,scanI=-1;
+function targets(){const sec=TABS.map(t=>t[0]).find(t=>!$('#t-'+t).hidden);const inSec=sec=='board'?$$('#grid .tile'):sec=='phr'?$$('#phrases button'):sec=='pain'?$$('#parts button,#scale button,#painSay'):sec=='kbd'?$$('#pred button,#kSay,#hist button'):[];return[$('#say'),...$$('#quick button'),...inSec]}
+function stopScan(){clearInterval(scanT);scanT=null;$$('.scan').forEach(x=>x.classList.remove('scan'));$('#scanhit').hidden=true;document.body.style.paddingBottom=''}
+function restartScan(){stopScan();if(!S.scan)return;$('#scanhit').hidden=false;document.body.style.paddingBottom='100px';scanI=-1;step();scanT=setInterval(step,S.sp*1000)}
+function step(){const t=targets();if(!t.length)return;$$('.scan').forEach(x=>x.classList.remove('scan'));scanI=(scanI+1)%t.length;t[scanI].classList.add('scan');t[scanI].scrollIntoView({block:'nearest'})}
+function pick(){const el=$('.scan');if(el){el.click();restartScan()}}
+$('#scanhit').onclick=pick;
+document.addEventListener('keydown',e=>{if(S.scan&&(e.code=='Space'||e.key=='Enter')&&$('#card').hidden&&document.activeElement.tagName!='TEXTAREA'&&document.activeElement.tagName!='INPUT'){e.preventDefault();pick()}});
+
+/* ---------- start ---------- */
+renderSent();renderCats();renderGrid();renderPhrases();renderPain();renderPred();renderHist();openTab(store.get('tab','board'));
+}
+</script>
+<script>if("serviceWorker" in navigator&&(location.protocol=="https:"||location.hostname=="localhost"))navigator.serviceWorker.register("sw.js").catch(function(){})</script>
+</body>
+</html>
