@@ -296,7 +296,33 @@ async function mp3(buf,prog,kbps=192,mono=false){await lib('lame');
  const ch=buf.numberOfChannels,enc=new lamejs.Mp3Encoder(ch,buf.sampleRate,kbps),L=i16(buf.getChannelData(0)),R=ch>1?i16(buf.getChannelData(1)):null,out=[];
  for(let i=0;i<L.length;i+=1152){const m=R?enc.encodeBuffer(L.subarray(i,i+1152),R.subarray(i,i+1152)):enc.encodeBuffer(L.subarray(i,i+1152));if(m.length)out.push(new Uint8Array(m));if(i%(1152*200)==0){prog(i/L.length);await new Promise(r=>setTimeout(r))}}
  const e=enc.flush();if(e.length)out.push(new Uint8Array(e));return new Blob(out,{type:'audio/mpeg'})}
-async function decode(file){const AC=window.AudioContext||window.webkitAudioContext,ac=new AC();try{return await ac.decodeAudioData(await file.arrayBuffer())}catch(e){throw new Error("Impossible de lire le son de ce fichier dans ce navigateur")}finally{ac.close()}}
+const AC=window.AudioContext||window.webkitAudioContext;
+let sharedAC=null;function unlockAudio(){try{if(!sharedAC)sharedAC=new AC();sharedAC.resume&&sharedAC.resume()}catch(e){}}
+async function tryDecode(ab){const ac=new AC();try{return await new Promise((ok,ko)=>{const r=ac.decodeAudioData(ab,ok,ko);if(r&&r.then)r.then(ok,ko)})}finally{try{ac.close()}catch(e){}}}
+/* Safari refuses the QuickTime (.mov) brand in decodeAudioData: relabel it as ISO MP4 (same container) */
+function patchMov(ab){const u=new Uint8Array(ab);if(u.length>12&&String.fromCharCode(u[4],u[5],u[6],u[7])=='ftyp'){const c=new Uint8Array(ab.slice(0));c.set([105,115,111,109],8);return c.buffer}return null}
+/* last resort: play the file silently and record its sound in real time */
+async function captureAudio(file,prog,st){
+ const isV=(file.type||'').startsWith('video')||['mov','mp4','m4v','webm','mkv','ogv'].includes(ext(file.name));
+ const el=document.createElement(isV?'video':'audio');el.src=URL.createObjectURL(file);el.playsInline=true;el.setAttribute('playsinline','');el.preload='auto';
+ await new Promise((ok,ko)=>{el.onloadedmetadata=ok;el.onerror=()=>ko(new Error("Impossible de lire le son de ce fichier dans ce navigateur"))});
+ unlockAudio();const ac=sharedAC||new AC();try{await ac.resume()}catch(e){}
+ const src=ac.createMediaElementSource(el),sp=ac.createScriptProcessor(4096,2,2),g=ac.createGain();g.gain.value=0;
+ const Lc=[],Rc=[];let n=0;sp.onaudioprocess=e=>{if(el.paused)return;const a=e.inputBuffer;Lc.push(new Float32Array(a.getChannelData(0)));Rc.push(new Float32Array(a.numberOfChannels>1?a.getChannelData(1):a.getChannelData(0)));n+=a.length;prog&&prog(Math.min(.99,el.currentTime/(el.duration||1)))};
+ src.connect(sp);sp.connect(g);g.connect(ac.destination);
+ const ended=new Promise(ok=>el.onended=ok);
+ st&&st('Lecture du son en temps réel (aussi long que la vidéo)…');
+ try{await el.play()}catch(e){
+  if(!st)throw new Error("Lecture refusée par le navigateur");
+  await new Promise(ok=>{st('',()=>{el.play().then(ok,ok)})})}
+ await ended;await new Promise(r=>setTimeout(r,300));src.disconnect();sp.disconnect();
+ if(!n)throw new Error("Aucun son trouvé dans ce fichier");
+ const buf=ac.createBuffer(2,n,ac.sampleRate);let o=0;for(let k=0;k<Lc.length;k++){buf.getChannelData(0).set(Lc[k],o);buf.getChannelData(1).set(Rc[k],o);o+=Lc[k].length}return buf}
+async function decode(file,prog,st){
+ const ab=await file.arrayBuffer();
+ try{return await tryDecode(ab.slice(0))}catch(e){}
+ const pm=patchMov(ab);if(pm){try{return await tryDecode(pm)}catch(e){}}
+ return captureAudio(file,prog,st)}
 function record(stream,dur,prog){return new Promise((ok,ko)=>{const types=['video/webm;codecs=vp9,opus','video/webm','audio/webm;codecs=opus','audio/webm'],hasV=stream.getVideoTracks().length,mt=types.filter(t=>hasV?t.startsWith('video'):t.startsWith('audio')).find(t=>MediaRecorder.isTypeSupported(t));
  if(!mt)return ko(new Error("Ce navigateur ne sait pas enregistrer en WEBM"));const r=new MediaRecorder(stream,{mimeType:mt}),ch=[];r.ondataavailable=e=>e.data.size&&ch.push(e.data);r.onstop=()=>ok(new Blob(ch,{type:mt.split(';')[0]}));r.start(500);
  const t0=performance.now(),iv=setInterval(()=>{const p=(performance.now()-t0)/1000/dur;prog(Math.min(p,1));if(p>=1.02){clearInterval(iv);r.state!='inactive'&&r.stop()}},250);r._iv=iv;stream._rec=r})}
@@ -320,14 +346,14 @@ async function recordVideo(file,pref,s,prog){
  try{await v.play()}catch(e){r.stop();ac.close();throw new Error("Lecture de la vidéo refusée par le navigateur")}
  await done;ac.close();const b=new Blob(ch,{type:mt.split(';')[0]});b._ext=kind;
  if(kind!=pref&&pref!='same')b._note=`Ce navigateur ne sait pas créer de ${pref.toUpperCase()} : vidéo enregistrée en ${kind.toUpperCase()}.`;return b}
-async function videoTo(file,t,q,prog){
- if(t=='mp3'||t=='wav'){const b=await decode(file);return t=='wav'?wav(b):mp3(b,prog,audioKbps(S()))}
+async function videoTo(file,t,q,prog,st){
+ if(t=='mp3'||t=='wav'){const b=await decode(file,prog,st);return t=='wav'?wav(b):mp3(b,prog,audioKbps(S()))}
  if(t=='mp4'||t=='webm')return recordVideo(file,t,null,prog);
  const v=await videoEl(file);
  if(t=='png'||t=='jpg'){v.currentTime=Math.min(1,v.duration/2||0);await new Promise(r=>v.onseeked=r);const c=canvasOf(v,v.videoWidth,v.videoHeight,true);return cblob(c,t=='png'?'image/png':'image/jpeg',q)}
 }
 const audioKbps=s=>[320,256,192,160,128,112,96,80,64,48,40,32][Math.round(s*11)];
-async function audioTo(file,t,q,prog){const b=await decode(file);if(t=='wav')return wav(b);if(t=='mp3')return mp3(b,prog,audioKbps(S()));if(t=='webm')return audioWebm(b,prog)}
+async function audioTo(file,t,q,prog,st){const b=await decode(file,prog,st);if(t=='wav')return wav(b);if(t=='mp3')return mp3(b,prog,audioKbps(S()));if(t=='webm')return audioWebm(b,prog)}
 
 /* ---------- compression ---------- */
 async function encodeImg(img,w,h,t,q,sc){const W=Math.max(1,Math.round(w*sc)),H=Math.max(1,Math.round(h*sc)),c=document.createElement('canvas');c.width=W;c.height=H;const x=c.getContext('2d');x.imageSmoothingQuality='high';if(t=='jpg'){x.fillStyle='#fff';x.fillRect(0,0,W,H)}x.drawImage(img,0,0,W,H);return cblob(c,t=='jpg'?'image/jpeg':'image/'+t,q)}
@@ -347,10 +373,10 @@ const ZIPLIKE=['docx','xlsx','pptx','odt','ods','odp','epub','zip','jar','apk','
 async function zipCompress(file,s){await lib('jszip');const z=await JSZip.loadAsync(file),lvl=Math.max(1,Math.round(1+8*s)),sc=1-0.6*s*s,q=0.92-0.7*s;
  for(const[n,f]of Object.entries(z.files)){if(f.dir||!/\.(jpe?g|png)$/i.test(n)||s==0)continue;try{const old=await f.async('blob'),t=/png$/i.test(n)?'png':'jpg',im=await loadImg(new File([old],n,{type:t=='png'?'image/png':'image/jpeg'})),nb=await imgCompress(im,t,s);if(nb.size<old.size)z.file(n,nb)}catch(e){}}
  return z.generateAsync({type:'blob',compression:'DEFLATE',compressionOptions:{level:lvl},mimeType:file.type},m=>0).then(b=>{b._ext=ext(file.name);return b})}
-async function compress(file,prog){
+async function compress(file,prog,st){
  const c=cat(file),e=ext(file.name),s=S();let b;
  if(c=='image'){const t=e=='png'?'png':e=='webp'?'webp':'jpg',kb=parseFloat(($('#maxkb').value||'').replace(',','.'));b=await imgCompress(file,t,s,kb>0?kb*1024:0);b._ext=t}
- else if(c=='audio'){b=await mp3(await decode(file),prog,audioKbps(s),s>=0.6);b._ext='mp3'}
+ else if(c=='audio'){b=await mp3(await decode(file,prog,st),prog,audioKbps(s),s>=0.6);b._ext='mp3'}
  else if(c=='video'){b=await recordVideo(file,e=='webm'?'webm':'mp4',s,prog)}
  else if(c=='pdf')b=await pdfCompress(file,s,prog);
  else if(ZIPLIKE.includes(e)){try{b=await zipCompress(file,s)}catch(err){b=null}}
@@ -429,21 +455,22 @@ async function pdfImages(file,t){const d=await pdfDoc(file),out=[];for(let i=1;i
  if(out.length==1)return out[0];await lib('jszip');const z=new JSZip();out.forEach((b,i)=>z.file(`${base(file.name)}-page${i+1}.${t}`,b));const r=await z.generateAsync({type:'blob'});r._zip=true;return r}
 
 /* ---------- convert ---------- */
-async function convert(file,t,prog){
+async function convert(file,t,prog,st){
  const c=cat(file),q=0.95-0.85*S();
- if(t=='compresser')return compress(file,prog);
+ if(t=='compresser')return compress(file,prog,st);
  if(t=='zip'){await lib('jszip');const z=new JSZip();z.file(file.name,file);return z.generateAsync({type:'blob',compression:'DEFLATE'},m=>prog(m.percent/100))}
  if(t=='base64'){const d=await dataURL(file);return B(d.slice(d.indexOf(',')+1),'text/plain')}
  if(c&&CATS[c].out.includes(t)){
   if(c=='image')return imageTo(file,t,q);
-  if(c=='audio')return audioTo(file,t,q,prog);
-  if(c=='video')return videoTo(file,t,q,prog);
+  if(c=='audio')return audioTo(file,t,q,prog,st);
+  if(c=='video')return videoTo(file,t,q,prog,st);
   return dataTo(file,c,t)}
  if($('#ren').checked)return file.slice(0,file.size,file.type);
  throw new Error(`${c?CATS[c].label:'Ce type de fichier'} → ${t} : pas possible ici. Formats possibles : ${targets(file).join(', ')}. (Coche « juste renommer » pour seulement changer l'extension.)`)}
 const outExt=(t,b)=>b&&b._zip?'zip':b&&b._ext?b._ext:t=='base64'?'txt':t;
 
 $('#go').onclick=async()=>{
+ unlockAudio();
  const t=norm(fmt.value);if(!t)return;$('#go').disabled=true;results=[];$('#all').hidden=true;
  const out=$('#out');out.innerHTML='';
  for(const f of files){
@@ -451,7 +478,7 @@ $('#go').onclick=async()=>{
   el.querySelector('b').textContent=f.name+' → '+t;out.appendChild(el);
   const st=el.querySelector('.s'),bar=el.querySelector('.bar i');
   try{
-   const blob=await convert(f,t,p=>{bar.parentNode.classList.remove('ind');bar.style.width=Math.round(p*100)+'%';st.textContent='En cours… '+Math.round(p*100)+' %'});
+   let note='';const blob=await convert(f,t,p=>{bar.parentNode.classList.remove('ind');bar.style.width=Math.round(p*100)+'%';st.textContent=(note?note+' ':'En cours… ')+Math.round(p*100)+' %'},(m,tap)=>{if(tap){const b=document.createElement('button');b.className='main';b.textContent='Touche ici pour lancer';b.onclick=()=>{b.remove();tap()};el.querySelector('.t').appendChild(b);st.textContent='Ton appareil demande une confirmation pour lire le son.'}else{note=m;st.textContent=m}});
    const name=t=='zip'?f.name+'.zip':blob._zipName||base(f.name)+(t=='compresser'?'-compresse':'')+'.'+outExt(t,blob);
    bar.parentNode.remove();el.classList.add('done');
    const pct=Math.round((1-blob.size/f.size)*100);
