@@ -1,6 +1,7 @@
 # Convertisseur
 
 > Aussi dans ce dépôt : **[Ma Voix](https://noahsnow20.github.io/Convertisseur/voix/)**, une app de communication par pictogrammes pour les personnes qui ne peuvent pas parler (fonctionne hors connexion).
+> Et **[Mon Suivi](https://noahsnow20.github.io/Convertisseur/suivi/)**, un suivi poids, nutrition et entraînement avec projection (données gardées sur l'appareil).
 
 Convertisseur et compresseur de fichiers qui tourne entièrement sur l'appareil, même sans connexion.
 
