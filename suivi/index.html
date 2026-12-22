@@ -27,13 +27,14 @@ const KEY='suivi.v1';
 const $=s=>document.querySelector(s);
 const esc=s=>String(s).replace(/[&<>"']/g,c=>'&#'+c.charCodeAt(0)+';');
 const iso=d=>d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0');
+const today=()=>iso(new Date(Date.now()-4*36e5));
 const dt=s=>{const[a,b,c]=s.split('-').map(Number);return new Date(a,b-1,c,12)};
 const add=(s,n)=>{const d=dt(s);d.setDate(d.getDate()+n);return iso(d)};
 const diff=(a,b)=>Math.round((dt(b)-dt(a))/864e5);
 const num=v=>{const n=parseFloat(String(v).replace(',','.'));return isFinite(n)?n:null};
 const r=(n,d=0)=>n==null?'–':n.toFixed(d);
 const fd=s=>dt(s).toLocaleDateString('fr-CH',{day:'numeric',month:'short'});
-let S={cfg:null,days:{},foods:[],meal:[]},tab='jour',cur=iso(new Date()),horizon=30,exo='Développé couché';
+let S={cfg:null,days:{},foods:[],meal:[]},tab='jour',cur=today(),horizon=30,exo='Développé couché';
 try{const x=JSON.parse(localStorage.getItem(KEY));if(x&&x.days)S=Object.assign(S,x)}catch(e){}
 function save(){try{localStorage.setItem(KEY,JSON.stringify(S))}catch(e){alert("Enregistrement impossible : vérifie que le navigateur n'est pas en navigation privée.")}}
 const day=(k=cur)=>S.days[k]||{food:[],sets:[]};
@@ -65,19 +66,19 @@ function realTdee(){const t=trend();if(!t)return null;const v=[];for(let i=0;i<2
 function checks(k){const d=S.days[k];if(!d)return[];const c=S.cfg,t=tot(d);
  return[['Pesée',!!d.w],['Calories ±150',!!d.complet&&Math.abs(t[0]-c.kcal)<=150],['Protéines',t[1]>=c.p-10],['Marche ou muscu',(d.walk||[]).length>0||(d.sets||[]).length>0||!!d.muscu],['Sommeil 7 h 30+',d.sleep>=7.5]]}
 const good=k=>checks(k).filter(x=>x[1]).length>=4;
-function streak(){let k=iso(new Date()),n=0;if(!good(k))k=add(k,-1);while(good(k)){n++;k=add(k,-1)}return n}
-function alerts(){const a=[],t=trend(),c=S.cfg,today=iso(new Date());
+function streak(){let k=today(),n=0;if(!good(k))k=add(k,-1);while(good(k)){n++;k=add(k,-1)}return n}
+function alerts(){const a=[],t=trend(),c=S.cfg,now=today();
  if(t){const pct=-t.m*7/t.now*100,since=diff(c.start,t.end);
   if(pct>1.2&&since>10)a.push('Perte trop rapide ('+r(pct,1)+' % par semaine) : ajoute environ 200 kcal pour protéger ton muscle.');
   else if(since>13&&pct<.2)a.push('Poids qui stagne : retire environ 150 kcal ou ajoute 10 min de marche.');}
- const w=[0,1,2,3,4,5,6].map(i=>S.days[add(today,-i)]).filter(Boolean);
+ const w=[0,1,2,3,4,5,6].map(i=>S.days[add(now,-i)]).filter(Boolean);
  if(w.some(d=>d.pain>=5))a.push('Douleur à 5/10 ou plus cette semaine : arrête ce qui la provoque et vois ton médecin ou physio.');
  const sl=w.filter(d=>d.sleep);if(sl.length>2&&sl.reduce((s,d)=>s+d.sleep,0)/sl.length<7)a.push('Moins de 7 h de sommeil en moyenne : priorité au sommeil.');
  if(w.filter(d=>d.energy&&d.energy<=2).length>=3)a.push('Énergie basse 3 jours ou plus : envisage une journée à la maintenance.');
  if(w.filter(d=>d.free).length>2)a.push('Plus de 2 repas libres sur 7 jours.');
  const best={};for(const k of Object.keys(S.days).sort())for(const s of S.days[k].sets||[]){const e=s.kg*(1+s.n/30);(best[s.e]=best[s.e]||{})[k]=Math.max(best[s.e][k]||0,e)}
  for(const e in best){const v=Object.values(best[e]).slice(-3);if(v.length==3&&v[2]<v[0]*.93&&v[2]<v[1])a.push('Force en baisse sur « '+esc(e)+' » : surveille déficit et récupération.')}
- if(Object.keys(S.days).length>6&&(!S.backup||diff(S.backup,today)>7))a.push('Pense à exporter une sauvegarde (onglet Plus).');
+ if(Object.keys(S.days).length>6&&(!S.backup||diff(S.backup,now)>7))a.push('Pense à exporter une sauvegarde (onglet Plus).');
  return a}
 function chart(series,a,b){const pts=series.flatMap(s=>s.p);if(!pts.length)return'<p class="mu">Pas encore de données.</p>';
  let lo=Math.min(...pts.map(p=>p[1])),hi=Math.max(...pts.map(p=>p[1]));const pad=(hi-lo)*.1||1;lo-=pad;hi+=pad;
@@ -117,8 +118,8 @@ function exoList(){const custom=[...new Set(Object.values(S.days).flatMap(d=>(d.
 function summary(){const ch=checks(cur);return alerts().map(a=>`<div class="card al">${a}</div>`).join('')+`<div class="card"><h2>Score du jour : ${ch.filter(x=>x[1]).length}/5</h2><div class="mu">${ch.length?ch.map(x=>(x[1]?'✅ ':'⬜ ')+x[0]).join(' · '):'Rien de saisi.'}</div></div>`}
 const V={
 jour(){const d=day(),c=S.cfg,t=tot(d);
- return`<div class="card row"><button class="fit" data-a="prev" aria-label="Jour précédent">‹</button><div style="text-align:center"><b>${cur==iso(new Date())?"Aujourd'hui":fd(cur)}</b><div class="mu">J${diff(c.start,cur)+1} · ${Math.max(0,diff(cur,c.end))} j restants · série ${streak()} 🔥</div></div><button class="fit" data-a="next" aria-label="Jour suivant">›</button></div>
- ${cur!=iso(new Date())?'<button class="p" data-a="today" style="margin-bottom:12px">Revenir à aujourd’hui</button>':''}
+ return`<div class="card row"><button class="fit" data-a="prev" aria-label="Jour précédent">‹</button><div style="text-align:center"><b>${cur==today()?"Aujourd'hui · ":''}${dt(cur).toLocaleDateString('fr-CH',{weekday:'short',day:'numeric',month:'short'})}</b><div class="mu">J${diff(c.start,cur)+1} · ${Math.max(0,diff(cur,c.end))} j restants · série ${streak()} 🔥</div></div><button class="fit" data-a="next" aria-label="Jour suivant">›</button></div>
+ ${cur!=today()?'<button class="p" data-a="today" style="margin-bottom:12px">Revenir à aujourd’hui</button>':''}
  <div id="sum">${summary()}</div>
  <div class="card"><h2>Mesures <span class="mu" id="saved"></span></h2><div class="row">${field('w','Poids (kg)',d.w)}${field('waist','Taille (cm)',d.waist)}${field('neck','Cou (cm)',d.neck)}</div>
  <div class="row">${field('sleep','Sommeil (h)',d.sleep)}${field('energy','Énergie (1-5)',d.energy)}${field('pain','Douleur (0-10)',d.pain)}</div></div>
@@ -134,7 +135,8 @@ jour(){const d=day(),c=S.cfg,t=tot(d);
  <label class="row"><input class="fit" type="checkbox" data-c="free" ${d.free?'checked':''}><span>Repas libre</span></label></div>
  <div class="card"><h2>Marche inclinée</h2><div class="row">${field('min','Minutes',45)}${field('pente','Pente %',10)}${field('v','km/h',4.8)}</div><button data-a="walk">Ajouter la marche</button>
  ${(d.walk||[]).map((x,i)=>`<div class="li"><span>${x[0]} min · ${x[1]} % · ${x[2]} km/h</span><span class="mu">≈ ${r(walkKcal(x[0],x[1],x[2],lastW()))} kcal <button data-a="delw" data-i="${i}" aria-label="Retirer">×</button></span></div>`).join('')}</div>
- <div class="card"><h2>Note</h2><textarea id="note" rows="2">${esc(d.note||'')}</textarea></div>`},
+ <div class="card"><h2>Note</h2><textarea id="note" rows="2">${esc(d.note||'')}</textarea></div>
+ ${S.days[cur]?'<button data-a="move">Cette saisie était pour la veille : la déplacer</button>':''}`},
 progres(){const c=S.cfg,w=weights(),t=trend(),g=goalW(),last=w.length?w[w.length-1]:[c.start,c.w0],avg=avg7(last[0])||c.w0;
  const planned=(c.w0-g)/Math.max(1,diff(c.start,c.end)),slope=t?t.m:-Math.max(0,autoTargets(c).tdee-c.kcal)/7700,from=t?t.now:last[1];
  const hEnd=add(last[0],horizon),at=n=>Math.max(from+slope*n,c.w0*.8),atEnd=at(diff(last[0],c.end));
@@ -142,7 +144,7 @@ progres(){const c=S.cfg,w=weights(),t=trend(),g=goalW(),last=w.length?w[w.length
  const b=hEnd>c.end?hEnd:c.end,navy=(()=>{const d=Object.keys(S.days).sort().reverse().map(k=>S.days[k]).find(d=>d.waist&&d.neck);return d&&c.h&&d.waist>d.neck?495/(1.0324-.19077*Math.log10(d.waist-d.neck)+.15456*Math.log10(c.h))-450:null})();
  const planPts=[[c.start,c.w0],[c.end,c.w0-planned*diff(c.start,c.end)]];
  const waist=Object.keys(S.days).filter(k=>S.days[k].waist).sort().map(k=>[k,S.days[k].waist]);
- const wk=[0,1,2,3].map(i=>{const ks=[0,1,2,3,4,5,6].map(j=>add(iso(new Date()),-7*i-j)),ds=ks.map(k=>S.days[k]).filter(Boolean),f=ds.filter(d=>d.complet),ws=ds.filter(d=>d.w);
+ const wk=[0,1,2,3].map(i=>{const ks=[0,1,2,3,4,5,6].map(j=>add(today(),-7*i-j)),ds=ks.map(k=>S.days[k]).filter(Boolean),f=ds.filter(d=>d.complet),ws=ds.filter(d=>d.w);
   return ds.length?`<div class="li"><span>${fd(ks[6])} – ${fd(ks[0])}</span><span class="mu">${ws.length?r(ws.reduce((s,d)=>s+d.w,0)/ws.length,1)+' kg':'–'} · ${f.length?r(f.reduce((s,d)=>s+tot(d)[0],0)/f.length)+' kcal':'–'} · ${ds.reduce((s,d)=>s+(d.walk||[]).reduce((m,x)=>m+x[0],0),0)} min · ${ds.filter(d=>(d.sets||[]).length).length} séances</span></div>`:''}).join('');
  let cal='';const n=Math.min(120,Math.max(0,diff(c.start,c.end)));for(let i=0;i<=n;i++){const k=add(c.start,i),ch=checks(k).filter(x=>x[1]).length;cal+=`<button data-a="goto" data-k="${k}" style="${ch?`background:color-mix(in srgb,var(--ac) ${ch*18}%,var(--card))`:''}">${dt(k).getDate()}</button>`}
  return`<div class="card"><div class="row"><div><label>Moyenne 7 j</label><div class="big">${r(avg,1)} kg</div></div><div><label>Gras estimé</label><div class="big">${r(bfEst(avg),1)} %</div></div><div><label>Objectif</label><div class="big">${r(g,1)} kg</div></div></div>
@@ -173,7 +175,7 @@ muscu(){const d=day();
 plus(){const c=S.cfg||{},a=S.cfg?autoTargets(c):null;
  return`<div class="card"><h2>${S.cfg?'Mon objectif':'Commençons'}</h2><div class="row">${field('w0','Poids départ (kg)',c.w0)}${field('bf0','Gras actuel (%)',c.bf0)}</div>
  <div class="row">${field('bfg','Gras visé (%)',c.bfg)}${field('h','Taille (cm)',c.h)}</div>
- <div class="row">${field('start','Début',c.start||iso(new Date()),'type="date"')}${field('end','Échéance',c.end||add(iso(new Date()),30),'type="date"')}</div>
+ <div class="row">${field('start','Début',c.start||today(),'type="date"')}${field('end','Échéance',c.end||add(today(),30),'type="date"')}</div>
  ${S.cfg?`<div class="row">${field('kcal','kcal',c.kcal)}${field('p','Prot. (g)',c.p)}${field('g','Gluc. (g)',c.g)}${field('f','Lip. (g)',c.f)}</div>`:''}
  <button class="p" data-a="cfg">Enregistrer</button>${S.cfg?'<button data-a="recalc" style="margin-top:8px">Recalculer les cibles</button>':''}
  ${a&&a.need>900?`<p class="al">Cette échéance demande un déficit d'environ ${r(a.need)} kcal/jour, trop pour préserver le muscle. Les cibles sont limitées à 900 : repousse l'échéance.</p>`:''}</div>
@@ -185,11 +187,16 @@ function render(){if(!S.cfg)tab='plus';const y=scrollY,open=[...document.querySe
  $('#app').innerHTML=V[tab]();document.querySelectorAll('details').forEach((d,i)=>d.open=!!open[i]);
  $('#nav').innerHTML=[['jour','Jour'],['progres','Progrès'],['muscu','Muscu'],['plus','Plus']].map(([k,l])=>`<button data-a="tab" data-t="${k}" class="${k==tab?'on':''}">${l}</button>`).join('');scrollTo(0,y)}
 function dl(name,text,type){const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([text],{type}));a.download=name;a.click();setTimeout(()=>URL.revokeObjectURL(a.href),5000)}
+/* fusionne une journée dans une autre : rien de ce qui est déjà saisi à l'arrivée n'est écrasé */
+function move(a,b){const x=S.days[a],y=S.days[b]||{};for(const k of['food','sets','walk'])y[k]=[...(y[k]||[]),...(x[k]||[])];
+ for(const k in x)if(!Array.isArray(x[k])&&(y[k]===undefined||y[k]===false||y[k]===''))y[k]=x[k];
+ S.days[b]=y;delete S.days[a];if(b<S.cfg.start)S.cfg.start=b}
 let timer;
 const A={
- tab:b=>{tab=b.dataset.t;scrollTo(0,0)},prev:()=>{cur=add(cur,-1)},next:()=>{if(cur<iso(new Date()))cur=add(cur,1)},
- goto:b=>{if(b.dataset.k<=iso(new Date())){cur=b.dataset.k;tab='jour';scrollTo(0,0)}},
- today:()=>{cur=lastToday=iso(new Date())},
+ tab:b=>{tab=b.dataset.t;scrollTo(0,0)},prev:()=>{cur=add(cur,-1)},next:()=>{if(cur<today())cur=add(cur,1)},
+ goto:b=>{if(b.dataset.k<=today()){cur=b.dataset.k;tab='jour';scrollTo(0,0)}},
+ move:()=>{const k=add(cur,-1);if(!confirm('Déplacer toute la saisie du '+fd(cur)+' vers le '+fd(k)+' ?'))return false;move(cur,k);cur=k;scrollTo(0,0)},
+ today:()=>{cur=lastToday=today()},
  fcat:b=>{fcat=b.dataset.c;fq=''},ecat:b=>{ecat=b.dataset.c;eq=''},
  sel:b=>{const f=allFoods().find(f=>f.n==b.dataset.n);sel={...f,q:f.d};$('#flist').innerHTML=foodList();$('#qty').innerHTML=qtyPanel();$('#qty').scrollIntoView({block:'nearest'});return false},
  addfood:()=>{const q=num($('#qn').value);if(!(q>0)){alert('Choisis une quantité.');return false}const m=factor(sel,q);(edit().food||(edit().food=[])).push([label(sel,q),...sel.v.map(v=>Math.round(v*m*10)/10),sel.n]);sel=null},
@@ -209,11 +216,11 @@ const A={
   const a=autoTargets(c),first=!S.cfg,o=S.cfg||{};for(const k of['kcal','p','g','f'])if(!c[k])c[k]=first?a[k]:o[k];
   if(c.kcal<1800){c.kcal=1800;alert('Minimum fixé à 1800 kcal.')}S.cfg=c;if(first){tab='jour'}else alert('Enregistré.')},
  recalc:()=>{const a=autoTargets(S.cfg);for(const k of['kcal','p','g','f'])S.cfg[k]=a[k]},
- json:()=>{S.backup=iso(new Date());dl('suivi-'+S.backup+'.json',JSON.stringify(S),'application/json')},
+ json:()=>{S.backup=today();dl('suivi-'+S.backup+'.json',JSON.stringify(S),'application/json')},
  csv:()=>{const rows=[['date','poids','taille','cou','kcal','proteines','glucides','lipides','marche_min','series','sommeil','energie','douleur']];
   for(const k of Object.keys(S.days).sort()){const d=S.days[k];rows.push([k,d.w,d.waist,d.neck,...tot(d).map(Math.round),(d.walk||[]).reduce((s,x)=>s+x[0],0),(d.sets||[]).length,d.sleep,d.energy,d.pain])}
   dl('suivi.csv',rows.map(x=>x.join(';')).join('\n'),'text/csv')},
- ics:()=>{const d=iso(new Date()).replace(/-/g,'');dl('pesee.ics',['BEGIN:VCALENDAR','VERSION:2.0','PRODID:-//suivi//FR','BEGIN:VEVENT','UID:pesee-'+d+'@suivi','DTSTAMP:'+d+'T000000Z','DTSTART:'+d+'T073000','DURATION:PT5M','RRULE:FREQ=DAILY;UNTIL='+S.cfg.end.replace(/-/g,'')+'T235959','SUMMARY:Pesée et saisie du jour','BEGIN:VALARM','TRIGGER:PT0M','ACTION:DISPLAY','DESCRIPTION:Pesée','END:VALARM','END:VEVENT','END:VCALENDAR'].join('\r\n'),'text/calendar')},
+ ics:()=>{const d=today().replace(/-/g,'');dl('pesee.ics',['BEGIN:VCALENDAR','VERSION:2.0','PRODID:-//suivi//FR','BEGIN:VEVENT','UID:pesee-'+d+'@suivi','DTSTAMP:'+d+'T000000Z','DTSTART:'+d+'T073000','DURATION:PT5M','RRULE:FREQ=DAILY;UNTIL='+S.cfg.end.replace(/-/g,'')+'T235959','SUMMARY:Pesée et saisie du jour','BEGIN:VALARM','TRIGGER:PT0M','ACTION:DISPLAY','DESCRIPTION:Pesée','END:VALARM','END:VEVENT','END:VCALENDAR'].join('\r\n'),'text/calendar')},
  reset:()=>{if(confirm('Effacer définitivement toutes les données ?')){localStorage.removeItem(KEY);location.reload()}return false}};
 document.addEventListener('click',e=>{const b=e.target.closest('[data-a]');if(!b)return;if(A[b.dataset.a](b)!==false){save();render()}});
 const LIM={w:[30,250],waist:[40,200],neck:[20,70],sleep:[0,16],energy:[1,5],pain:[0,10]};
@@ -230,8 +237,8 @@ document.addEventListener('change',e=>{const t=e.target,i=t.id;
  else if(i=='hz'){horizon=+t.value;render()}
  else if(i=='imp'){const f=t.files[0];if(f)f.text().then(x=>{const o=clean(JSON.parse(x));if(confirm('Remplacer les données actuelles par cette sauvegarde ?')){S=o;save();render()}}).catch(()=>alert('Fichier de sauvegarde invalide.'))}});
 /* nouveau jour : si on affichait « aujourd'hui », on suit la date */
-let lastToday=iso(new Date());
-function newDay(){const t=iso(new Date());if(t!=lastToday){if(cur==lastToday)cur=t;lastToday=t;render()}}
+let lastToday=today();
+function newDay(){const t=today();if(t!=lastToday){if(cur==lastToday)cur=t;lastToday=t;render()}}
 document.addEventListener('visibilitychange',()=>{if(!document.hidden)newDay()});addEventListener('pageshow',newDay);addEventListener('focus',newDay);setInterval(newDay,60000);
 /* une sauvegarde importée ne doit contenir que des nombres là où on les affiche */
 function clean(o){const N=v=>typeof v=='number'&&isFinite(v),D=s=>/^\d{4}-\d\d-\d\d$/.test(s),F=a=>(a||[]).map(f=>{const x=[String(f[0]),...[1,2,3,4].map(i=>+f[i]||0)];if(f[5])x.push(String(f[5]));return x});
