@@ -48,6 +48,13 @@ function autoTargets(c){
  const need=Math.max(0,(c.w0-goalW))*7700/n, tdee=(370+21.6*lean)*1.35+350, def=Math.min(need,900);
  const kcal=Math.round(Math.max(tdee-def,370+21.6*lean,1800)/50)*50,p=Math.round(c.w0*2.1),f=Math.round(c.w0*.85);
  return{kcal,p,f,g:Math.max(50,Math.round((kcal-4*p-9*f)/4)),need,tdee}}
+/* muscu, nette du repos : environ 2 min 30 par série (effort + récupération) à 3,5 MET, plus le travail mécanique (amplitude 45 cm, rendement 20 %) */
+const setKcal=(x,kg)=>2.5*3.5*kg/200*2.5+(x.kg||kg*.6)*9.81*.45*x.n/.2/4184;
+const liftKcal=d=>(d.sets||[]).reduce((a,x)=>a+setKcal(x,lastW()),0);
+function spent(){const d=day(),kg=lastW(),base=(370+21.6*kg*(1-bfEst(kg)/100))*1.35,walk=(d.walk||[]).reduce((a,x)=>a+walkKcal(x[0],x[1],x[2],kg),0),lift=liftKcal(d);return{base,walk,lift,total:base+walk+lift}}
+function spentCard(){const e=spent(),eaten=tot(day())[0],b=eaten-e.total;
+ return`<div class="card"><h2>Dépense du jour : ≈ ${r(e.total)} kcal</h2><div class="li"><span>Repos et vie quotidienne</span><span>${r(e.base)}</span></div><div class="li"><span>Marche inclinée</span><span>${r(e.walk)}</span></div><div class="li"><span>Musculation (${(day().sets||[]).length} séries)</span><span>${r(e.lift)}</span></div>
+ ${eaten?`<div class="li"><b>Mangé moins dépensé${day().complet?'':' (journée en cours)'}</b><b>${b>0?'+':''}${r(b)}</b></div>`:''}<p class="mu">Estimations. Tes calories cibles tiennent déjà compte du sport : ne les remange pas.</p></div>`}
 const goalW=()=>S.cfg.w0*(1-S.cfg.bf0/100)/(1-S.cfg.bfg/100);
 /* masse grasse estimée : on suppose 85 % de la perte en gras */
 const bfEst=w=>Math.max(3,(S.cfg.w0*S.cfg.bf0/100-(S.cfg.w0-w)*.85)/w*100);
@@ -153,6 +160,7 @@ jour(){const d=day(),c=S.cfg,t=tot(d);
  <label class="row"><input class="fit" type="checkbox" data-c="free" ${d.free?'checked':''}><span>Repas libre</span></label></div>
  <div class="card"><h2>Marche inclinée</h2><div class="row">${field('min','Minutes',45)}${field('pente','Pente %',10)}${field('v','km/h',4.8)}</div><button data-a="walk">Ajouter la marche</button>
  ${(d.walk||[]).map((x,i)=>`<div class="li"><span>${x[0]} min · ${x[1]} % · ${x[2]} km/h</span><span class="mu">≈ ${r(walkKcal(x[0],x[1],x[2],lastW()))} kcal <button data-a="delw" data-i="${i}" aria-label="Retirer">×</button></span></div>`).join('')}</div>
+ ${spentCard()}
  <div class="card"><h2>Note</h2><textarea id="note" rows="2">${esc(d.note||'')}</textarea></div>
  ${S.days[cur]?'<button data-a="move">Cette saisie était pour la veille : la déplacer</button>':''}`},
 progres(){const c=S.cfg,w=weights(),t=trend(),g=goalW(),last=w.length?w[w.length-1]:[c.start,c.w0],avg=avg7(last[0])||c.w0;
@@ -182,14 +190,14 @@ muscu(){const d=day();
  const bw=hist.every(k=>S.days[k].sets.every(s=>s.e!=exo||!s.kg));
  const e1=k=>Math.max(...S.days[k].sets.filter(s=>s.e==exo).map(s=>bw?s.n:s.kg*(1+s.n/30)));
  const last=prev?S.days[prev].sets.filter(s=>s.e==exo):[],ref=(d.sets||[]).filter(s=>s.e==exo).pop()||last[0]||{};
- return`<div class="card"><h2>Séance du ${fd(cur)}</h2><input id="eq" type="search" placeholder="Chercher un exercice…" value="${esc(eq)}">
+ return`<div class="card"><h2>Séance du ${fd(cur)}</h2><p><b>≈ ${r(liftKcal(d))} kcal</b> <span class="mu">pour ${(d.sets||[]).length} séries</span></p><input id="eq" type="search" placeholder="Chercher un exercice…" value="${esc(eq)}">
  ${chipsFor(['Mes exercices',...Object.keys(EXOS)],ecat,'ecat')}<div class="chips" id="elist" style="max-height:220px;overflow:auto">${exoList()}</div>
  <h2>${esc(exo)}</h2>
  <details><summary class="mu">Autre exercice</summary><div class="row">${field('ne','Nom','','')}<button class="fit" data-a="newexo">OK</button></div></details>
  <p class="mu">${last.length?'Dernière fois ('+fd(prev)+') : '+last.map(s=>s.kg+'×'+s.n).join(', '):'Jamais fait.'}${hist.length?(bw?' · record '+Math.max(...hist.map(e1))+' reps':' · record 1RM estimé '+r(Math.max(...hist.map(e1)),1)+' kg'):''}</p>
  <div class="row">${field('kg','Charge (kg, 0 = poids du corps)',ref.kg)}${field('n','Reps',ref.n)}</div><button class="p" data-a="set">Valider la série</button>
  <div class="row" style="margin-top:8px"><button data-a="timer">Repos 2 min</button><span id="tm" class="big" style="text-align:center"></span></div>
- ${(d.sets||[]).map((s,i)=>`<div class="li"><span>${esc(s.e)}</span><span>${s.kg} kg × ${s.n} <button data-a="dels" data-i="${i}" aria-label="Retirer">×</button></span></div>`).join('')}</div>
+ ${(d.sets||[]).map((s,i)=>`<div class="li"><span>${esc(s.e)}</span><span>${s.kg} kg × ${s.n} <span class="mu">≈ ${r(setKcal(s,lastW()))} kcal</span> <button data-a="dels" data-i="${i}" aria-label="Retirer">×</button></span></div>`).join('')}</div>
  <div class="card"><h2>Progression : ${esc(exo)} (${bw?'reps':'1RM estimé'})</h2>${hist.length?chart([{p:hist.map(k=>[k,e1(k)]),c:'var(--ac)'},{p:hist.map(k=>[k,e1(k)]),c:'var(--ac)',dots:1}],hist[0],hist[hist.length-1]):'<p class="mu">Pas encore de données.</p>'}</div>`},
 plus(){const c=S.cfg||{},a=S.cfg?autoTargets(c):null;
  return`<div class="card"><h2>${S.cfg?'Mon objectif':'Commençons'}</h2><div class="row">${field('w0','Poids départ (kg)',c.w0)}${field('bf0','Gras actuel (%)',c.bf0)}</div>
