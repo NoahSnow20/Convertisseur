@@ -53,6 +53,21 @@ const goalW=()=>S.cfg.w0*(1-S.cfg.bf0/100)/(1-S.cfg.bfg/100);
 const bfEst=w=>Math.max(3,(S.cfg.w0*S.cfg.bf0/100-(S.cfg.w0-w)*.85)/w*100);
 const weights=()=>Object.keys(S.days).filter(k=>S.days[k].w&&k>=S.cfg.start).sort().map(k=>[k,S.days[k].w]);
 function avg7(k){const v=[];for(let i=0;i<7;i++){const d=S.days[add(k,-i)];if(d&&d.w)v.push(d.w)}return v.length?v.reduce((a,b)=>a+b)/v.length:null}
+/* moyenne d'une mesure sur les 7 jours finissant à k */
+function mean(f,k,min=1){const v=[];for(let i=0;i<7;i++){const d=S.days[add(k,-i)];if(d&&d[f]!=null)v.push(d[f])}return v.length>=min?v.reduce((a,b)=>a+b)/v.length:null}
+const series=f=>Object.keys(S.days).filter(k=>S.days[k][f]!=null).sort().map(k=>[k,S.days[k][f]]);
+function scaleCard(){const c=S.cfg,defs=[['bf','Gras','%'],['mm','Muscle','kg'],['mmp','Muscle','%'],['bone','Os','kg'],['water','Eau','%']].filter(x=>series(x[0]).length);
+ if(!defs.length)return'<div class="card"><h2>Balance</h2><p class="mu">Saisis le gras et le muscle de ta balance dans l\'onglet Jour.</p></div>';
+ const rows=defs.map(([f,l,u])=>{const end=series(f).pop()[0],a=mean(f,end),b=mean(f,add(end,-7));return`<div class="li"><span>${l} (${u})</span><span><b>${r(a,1)}</b> <span class="mu">${b==null?'':(a-b>=0?'+':'')+r(a-b,1)+' vs 7 j avant'}</span></span></div>`}).join('');
+ const graph=(f,title,goal)=>{const p=series(f);if(!p.length)return'';const a=p[0][0],b=p[p.length-1][0];
+  return`<p class="mu" style="margin:12px 0 2px">${title}</p>`+chart([{p,c:'var(--mu)',dots:1},{p:p.map(x=>[x[0],mean(f,x[0])]),c:'var(--ac)'},...(goal?[{p:[[a,goal],[b,goal]],c:'var(--bad)',dash:1}]:[])],a,b)};
+ /* date estimée de l'objectif d'après la tendance de la balance (21 derniers jours) */
+ let eta='';const all=series('bf');if(all.length){const end=all[all.length-1][0],p=all.filter(x=>diff(x[0],end)<=20).map(x=>[diff(end,x[0]),x[1]]);
+  if(p.length>=7&&-p[0][0]>=10){const mx=p.reduce((t,x)=>t+x[0],0)/p.length,my=p.reduce((t,x)=>t+x[1],0)/p.length,m=p.reduce((t,x)=>t+(x[0]-mx)*(x[1]-my),0)/p.reduce((t,x)=>t+(x[0]-mx)**2,0),now=my-m*mx,n=Math.ceil((c.bfg-now)/m);
+   eta=now<=c.bfg?'objectif atteint':m<-.005&&n<400?'vers le '+fd(add(end,n)):'pas au rythme actuel'}
+  else eta='il faut 7 mesures sur 10 jours'}
+ return`<div class="card"><h2>Balance (moyennes 7 jours)</h2>${rows}${eta?`<p>${r(c.bfg,1)} % selon la balance : <b>${eta}</b></p>`:''}${graph('bf','Gras (%)',c.bfg)}${graph('mm','Muscle (kg)')}${graph('mmp','Muscle (%)')}
+ <p class="mu">Pèse-toi toujours dans les mêmes conditions. La balance peut se tromper de plusieurs points : regarde la tendance.</p></div>`}
 /* tendance : régression linéaire sur les 21 derniers jours */
 function trend(){const all=weights();if(!all.length)return null;const end=all[all.length-1][0];
  const p=all.filter(x=>diff(x[0],end)<=20).map(x=>[diff(end,x[0]),x[1]]);
@@ -75,6 +90,7 @@ function alerts(){const a=[],t=trend(),c=S.cfg,now=today();
  if(w.some(d=>d.pain>=5))a.push('Douleur à 5/10 ou plus cette semaine : arrête ce qui la provoque et vois ton médecin ou physio.');
  const sl=w.filter(d=>d.sleep);if(sl.length>2&&sl.reduce((s,d)=>s+d.sleep,0)/sl.length<7)a.push('Moins de 7 h de sommeil en moyenne : priorité au sommeil.');
  if(w.filter(d=>d.energy&&d.energy<=2).length>=3)a.push('Énergie basse 3 jours ou plus : envisage une journée à la maintenance.');
+ const m1=mean('mm',today(),3),m0=mean('mm',add(today(),-7),3);if(m1!=null&&m0!=null&&m0-m1>1)a.push('Muscle en baisse de plus de 1 kg selon la balance : garde tes protéines, ton sommeil et réduis un peu le déficit.');
  if(w.filter(d=>d.free).length>2)a.push('Plus de 2 repas libres sur 7 jours.');
  const best={};for(const k of Object.keys(S.days).sort())for(const s of S.days[k].sets||[]){const e=s.kg*(1+s.n/30);(best[s.e]=best[s.e]||{})[k]=Math.max(best[s.e][k]||0,e)}
  for(const e in best){const v=Object.values(best[e]).slice(-3);if(v.length==3&&v[2]<v[0]*.93&&v[2]<v[1])a.push('Force en baisse sur « '+esc(e)+' » : surveille déficit et récupération.')}
@@ -122,6 +138,8 @@ jour(){const d=day(),c=S.cfg,t=tot(d);
  ${cur!=today()?'<button class="p" data-a="today" style="margin-bottom:12px">Revenir à aujourd’hui</button>':''}
  <div id="sum">${summary()}</div>
  <div class="card"><h2>Mesures <span class="mu" id="saved"></span></h2><div class="row">${field('w','Poids (kg)',d.w)}${field('waist','Taille (cm)',d.waist)}${field('neck','Cou (cm)',d.neck)}</div>
+ <p class="mu" style="margin:10px 0 4px">Balance</p><div class="row">${field('bf','Gras (%)',d.bf)}${field('mm','Muscle (kg)',d.mm)}${field('mmp','Muscle (%)',d.mmp)}</div>
+ <div class="row">${field('bone','Masse osseuse (kg)',d.bone)}${field('water','Eau (%)',d.water)}</div>
  <div class="row">${field('sleep','Sommeil (h)',d.sleep)}${field('energy','Énergie (1-5)',d.energy)}${field('pain','Douleur (0-10)',d.pain)}</div></div>
  <div class="card"><h2>Nutrition</h2>${bar('Calories',t[0],c.kcal,'kcal')}${bar('Protéines',t[1],c.p,'g')}${bar('Glucides',t[2],c.g,'g')}${bar('Lipides',t[3],c.f,'g')}
  <input id="fq" type="search" placeholder="Chercher un aliment…" value="${esc(fq)}" style="margin-top:6px">
@@ -147,7 +165,7 @@ progres(){const c=S.cfg,w=weights(),t=trend(),g=goalW(),last=w.length?w[w.length
  const wk=[0,1,2,3].map(i=>{const ks=[0,1,2,3,4,5,6].map(j=>add(today(),-7*i-j)),ds=ks.map(k=>S.days[k]).filter(Boolean),f=ds.filter(d=>d.complet),ws=ds.filter(d=>d.w);
   return ds.length?`<div class="li"><span>${fd(ks[6])} – ${fd(ks[0])}</span><span class="mu">${ws.length?r(ws.reduce((s,d)=>s+d.w,0)/ws.length,1)+' kg':'–'} · ${f.length?r(f.reduce((s,d)=>s+tot(d)[0],0)/f.length)+' kcal':'–'} · ${ds.reduce((s,d)=>s+(d.walk||[]).reduce((m,x)=>m+x[0],0),0)} min · ${ds.filter(d=>(d.sets||[]).length).length} séances</span></div>`:''}).join('');
  let cal='';const n=Math.min(120,Math.max(0,diff(c.start,c.end)));for(let i=0;i<=n;i++){const k=add(c.start,i),ch=checks(k).filter(x=>x[1]).length;cal+=`<button data-a="goto" data-k="${k}" style="${ch?`background:color-mix(in srgb,var(--ac) ${ch*18}%,var(--card))`:''}">${dt(k).getDate()}</button>`}
- return`<div class="card"><div class="row"><div><label>Moyenne 7 j</label><div class="big">${r(avg,1)} kg</div></div><div><label>Gras estimé</label><div class="big">${r(bfEst(avg),1)} %</div></div><div><label>Objectif</label><div class="big">${r(g,1)} kg</div></div></div>
+ return`<div class="card"><div class="row"><div><label>Moyenne 7 j</label><div class="big">${r(avg,1)} kg</div></div><div><label>${mean('bf',today(),3)!=null?'Gras (balance)':'Gras estimé'}</label><div class="big">${r(mean('bf',today(),3)??bfEst(avg),1)} %</div></div><div><label>Objectif</label><div class="big">${r(g,1)} kg</div></div></div>
  <div class="bar"><i style="width:${Math.max(0,Math.min(100,(c.w0-avg)/(c.w0-g||1)*100))}%"></i></div>
  <div class="mu">Rythme : ${t?r(t.m*7,2)+' kg/sem.':'il faut 5 pesées sur 7 jours'} · prévu ${r(-planned*7,2)}${navy?' · mètre ruban (Navy) '+r(navy,1)+' %':''}</div></div>
  <div class="card"><h2>Poids et projection</h2><select id="hz">${[14,30,60,90,180].map(h=>`<option value="${h}" ${h==horizon?'selected':''}>Horizon ${h} jours</option>`).join('')}</select>
@@ -155,6 +173,7 @@ progres(){const c=S.cfg,w=weights(),t=trend(),g=goalW(),last=w.length?w[w.length
  <div class="mu">Gris : plan · orange : projection ${t?'(ta tendance)':'(théorique)'} · vert : moyenne et objectif.</div>
  <p>Au ${fd(c.end)} : <b>${r(atEnd,1)} kg, environ ${r(bfEst(atEnd),1)} %</b><br>Dans ${horizon} j : ${r(at(horizon),1)} kg (${r(bfEst(at(horizon)),1)} %)<br>Objectif atteint : <b>${eta}</b>${realTdee()?'<br>Dépense réelle estimée : '+r(realTdee())+' kcal/jour':''}</p>
  <div class="mu">Estimation (marge de ± 3 points sur le gras). Une projection en ligne droite surestime la perte à long terme.</div></div>
+ ${scaleCard()}
  ${waist.length?`<div class="card"><h2>Tour de taille (cm)</h2>${chart([{p:waist,c:'var(--ac)'},{p:waist,c:'var(--ac)',dots:1}],waist[0][0],waist[waist.length-1][0])}</div>`:''}
  <div class="card"><h2>Semaines</h2>${wk||'<p class="mu">Pas encore de données.</p>'}</div>
  <div class="card"><h2>Régularité</h2><div class="cal">${cal}</div></div>`},
@@ -217,13 +236,13 @@ const A={
   if(c.kcal<1800){c.kcal=1800;alert('Minimum fixé à 1800 kcal.')}S.cfg=c;if(first){tab='jour'}else alert('Enregistré.')},
  recalc:()=>{const a=autoTargets(S.cfg);for(const k of['kcal','p','g','f'])S.cfg[k]=a[k]},
  json:()=>{S.backup=today();dl('suivi-'+S.backup+'.json',JSON.stringify(S),'application/json')},
- csv:()=>{const rows=[['date','poids','taille','cou','kcal','proteines','glucides','lipides','marche_min','series','sommeil','energie','douleur']];
-  for(const k of Object.keys(S.days).sort()){const d=S.days[k];rows.push([k,d.w,d.waist,d.neck,...tot(d).map(Math.round),(d.walk||[]).reduce((s,x)=>s+x[0],0),(d.sets||[]).length,d.sleep,d.energy,d.pain])}
+ csv:()=>{const rows=[['date','poids','taille','cou','kcal','proteines','glucides','lipides','marche_min','series','sommeil','energie','douleur','gras_pct','muscle_kg','muscle_pct','os_kg','eau_pct']];
+  for(const k of Object.keys(S.days).sort()){const d=S.days[k];rows.push([k,d.w,d.waist,d.neck,...tot(d).map(Math.round),(d.walk||[]).reduce((s,x)=>s+x[0],0),(d.sets||[]).length,d.sleep,d.energy,d.pain,d.bf,d.mm,d.mmp,d.bone,d.water])}
   dl('suivi.csv',rows.map(x=>x.join(';')).join('\n'),'text/csv')},
  ics:()=>{const d=today().replace(/-/g,'');dl('pesee.ics',['BEGIN:VCALENDAR','VERSION:2.0','PRODID:-//suivi//FR','BEGIN:VEVENT','UID:pesee-'+d+'@suivi','DTSTAMP:'+d+'T000000Z','DTSTART:'+d+'T073000','DURATION:PT5M','RRULE:FREQ=DAILY;UNTIL='+S.cfg.end.replace(/-/g,'')+'T235959','SUMMARY:Pesée et saisie du jour','BEGIN:VALARM','TRIGGER:PT0M','ACTION:DISPLAY','DESCRIPTION:Pesée','END:VALARM','END:VEVENT','END:VCALENDAR'].join('\r\n'),'text/calendar')},
  reset:()=>{if(confirm('Effacer définitivement toutes les données ?')){localStorage.removeItem(KEY);location.reload()}return false}};
 document.addEventListener('click',e=>{const b=e.target.closest('[data-a]');if(!b)return;if(A[b.dataset.a](b)!==false){save();render()}});
-const LIM={w:[30,250],waist:[40,200],neck:[20,70],sleep:[0,16],energy:[1,5],pain:[0,10]};
+const LIM={bf:[3,60],mm:[10,150],mmp:[10,90],bone:[1,8],water:[20,80],w:[30,250],waist:[40,200],neck:[20,70],sleep:[0,16],energy:[1,5],pain:[0,10]};
 function refresh(){save();const e=$('#sum');if(e)e.innerHTML=summary();const s=$('#saved');if(s)s.textContent='✓ enregistré'}
 document.addEventListener('input',e=>{const t=e.target,i=t.id;
  if(LIM[i]){const v=num(t.value);if(v!=null&&v>=LIM[i][0]&&v<=LIM[i][1]){edit()[i]=v;refresh()}else if(t.value===''){delete edit()[i];refresh()}}
@@ -244,7 +263,7 @@ document.addEventListener('visibilitychange',()=>{if(!document.hidden)newDay()})
 function clean(o){const N=v=>typeof v=='number'&&isFinite(v),D=s=>/^\d{4}-\d\d-\d\d$/.test(s),F=a=>(a||[]).map(f=>{const x=[String(f[0]),...[1,2,3,4].map(i=>+f[i]||0)];if(f[5])x.push(String(f[5]));return x});
  if(!o.cfg||!D(o.cfg.start)||!D(o.cfg.end))throw 0;const cfg={start:o.cfg.start,end:o.cfg.end};for(const k of['w0','bf0','bfg','h','kcal','p','g','f'])cfg[k]=N(o.cfg[k])?o.cfg[k]:null;
  const days={};for(const k in o.days){if(!D(k))continue;const a=o.days[k],d={food:F(a.food),sets:(a.sets||[]).map(s=>({e:String(s.e),kg:+s.kg||0,n:+s.n||0})),walk:(a.walk||[]).map(x=>x.slice(0,3).map(v=>+v||0))};
-  for(const i of['w','waist','neck','sleep','energy','pain'])if(N(a[i]))d[i]=a[i];for(const i of['complet','free','muscu'])d[i]=!!a[i];if(a.note)d.note=String(a.note);days[k]=d}
+  for(const i of Object.keys(LIM))if(N(a[i]))d[i]=a[i];for(const i of['complet','free','muscu'])d[i]=!!a[i];if(a.note)d.note=String(a.note);days[k]=d}
  return{cfg,days,foods:F(o.foods),meal:F(o.meal),backup:D(o.backup)?o.backup:undefined}}
 render();
 navigator.storage&&navigator.storage.persist&&navigator.storage.persist();
