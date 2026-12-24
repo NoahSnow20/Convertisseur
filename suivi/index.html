@@ -51,10 +51,26 @@ function autoTargets(c){
 /* muscu, nette du repos : environ 2 min 30 par série (effort + récupération) à 3,5 MET, plus le travail mécanique (amplitude 45 cm, rendement 20 %) */
 const setKcal=(x,kg)=>2.5*3.5*kg/200*2.5+(x.kg||kg*.6)*9.81*.45*x.n/.2/4184;
 const liftKcal=d=>(d.sets||[]).reduce((a,x)=>a+setKcal(x,lastW()),0);
-function spent(){const d=day(),kg=lastW(),base=(370+21.6*kg*(1-bfEst(kg)/100))*1.35,walk=(d.walk||[]).reduce((a,x)=>a+walkKcal(x[0],x[1],x[2],kg),0),lift=liftKcal(d);return{base,walk,lift,total:base+walk+lift}}
-function spentCard(){const e=spent(),eaten=tot(day())[0],b=eaten-e.total;
- return`<div class="card"><h2>Dépense du jour : ≈ ${r(e.total)} kcal</h2><div class="li"><span>Repos et vie quotidienne</span><span>${r(e.base)}</span></div><div class="li"><span>Marche inclinée</span><span>${r(e.walk)}</span></div><div class="li"><span>Musculation (${(day().sets||[]).length} séries)</span><span>${r(e.lift)}</span></div>
- ${eaten?`<div class="li"><b>Mangé moins dépensé${day().complet?'':' (journée en cours)'}</b><b>${b>0?'+':''}${r(b)}</b></div>`:''}<p class="mu">Estimations. Tes calories cibles tiennent déjà compte du sport : ne les remange pas.</p></div>`}
+const monday=k=>add(k,-((dt(k).getDay()+6)%7));
+/* moyenne de pas de la semaine de k, sinon dernière semaine saisie avant */
+function stepsFor(k){const w=Object.keys(S.steps||{}).filter(x=>x<=monday(k)).sort().pop();return w?S.steps[w]:null}
+/* métabolisme de base : Mifflin-St Jeor (homme) si âge et taille connus, sinon selon la masse maigre */
+const bmr=kg=>S.cfg.age&&S.cfg.h?10*kg+6.25*S.cfg.h-5*S.cfg.age+5:370+21.6*kg*(1-bfEst(kg)/100);
+/* vie quotidienne = base x 1,2 (environ 3000 pas inclus) ; on ajoute les pas au-delà, sans recompter ceux de la marche inclinée (environ 100 par minute) */
+function spent(k=cur){const d=day(k),kg=(()=>{const w=Object.keys(S.days).filter(x=>S.days[x].w&&x<=k).sort().pop();return w?S.days[w].w:S.cfg.w0})(),
+ base=bmr(kg)*1.2,st=stepsFor(k),mins=(d.walk||[]).reduce((a,x)=>a+x[0],0),steps=st==null?0:Math.max(0,st-3000-mins*100)*kg*.0005,
+ walk=(d.walk||[]).reduce((a,x)=>a+walkKcal(x[0],x[1],x[2],kg),0),lift=(d.sets||[]).reduce((a,x)=>a+setKcal(x,kg),0);return{base,steps,walk,lift,total:base+steps+walk+lift}}
+function spentBody(){const e=spent(),d=day(),eaten=tot(d)[0],def=e.total-eaten,li=(l,v)=>`<div class="li"><span>${l}</span><span>${r(v)}</span></div>`;
+ return`<div class="big">≈ ${r(e.total)} kcal dépensées</div>${li('Métabolisme et vie quotidienne',e.base)}${li('Pas en plus'+(stepsFor(cur)==null?' (non saisis)':''),e.steps)}${li('Marche inclinée',e.walk)}${li('Musculation ('+(d.sets||[]).length+' séries)',e.lift)}${li('Mangé',eaten)}
+ <div class="li"><b>${def>=0?'Déficit':'Surplus'}${d.complet?'':' (journée en cours)'}</b><b>${r(Math.abs(def))} kcal</b></div>`}
+function spentCard(){const m=monday(cur);return`<div class="card"><h2>Calories et déficit</h2><div id="spent">${spentBody()}</div>
+ <div style="margin-top:8px">${field('steps','Moyenne de pas par jour, semaine du '+fd(m)+' au '+fd(add(m,6)),(S.steps||{})[m],'inputmode="numeric"')}</div>
+ ${S.cfg.age&&S.cfg.h?'':'<p class="al">Ajoute ton âge et ta taille dans l’onglet Plus pour un calcul plus juste.</p>'}<p class="mu">Estimations. Tes calories cibles tiennent déjà compte du sport : ne les remange pas.</p></div>`}
+/* bilan par semaine, sur les journées alimentaires complètes */
+function deficitCard(){const weeks=[...new Set(Object.keys(S.days).filter(k=>S.days[k].complet).map(monday))].sort().reverse().slice(0,8);
+ const rows=weeks.map(m=>{const ks=[0,1,2,3,4,5,6].map(i=>add(m,i)).filter(k=>S.days[k]&&S.days[k].complet),av=f=>ks.reduce((a,k)=>a+f(k),0)/ks.length,i=av(k=>tot(S.days[k])[0]),o=av(k=>spent(k).total);
+  return`<div class="li"><span>Sem. du ${fd(m)}<br><span class="mu">${ks.length} j · mangé ${r(i)} · dépensé ${r(o)}</span></span><span style="text-align:right"><b>${o>=i?'-':'+'}${r(Math.abs(o-i))} /j</b><br><span class="mu">≈ ${r(Math.abs(o-i)*ks.length/7700,2)} kg ${o>=i?'perdus':'pris'}</span></span></div>`}).join('');
+ return`<div class="card"><h2>Déficit par semaine</h2>${rows||'<p class="mu">Coche « Journée alimentaire complète » pour voir le bilan.</p>'}<p class="mu">Compare avec ta balance : la vraie tendance du poids prime sur ce calcul.</p></div>`}
 const goalW=()=>S.cfg.w0*(1-S.cfg.bf0/100)/(1-S.cfg.bfg/100);
 /* masse grasse estimée : on suppose 85 % de la perte en gras */
 const bfEst=w=>Math.max(3,(S.cfg.w0*S.cfg.bf0/100-(S.cfg.w0-w)*.85)/w*100);
@@ -181,6 +197,7 @@ progres(){const c=S.cfg,w=weights(),t=trend(),g=goalW(),last=w.length?w[w.length
  <div class="mu">Gris : plan · orange : projection ${t?'(ta tendance)':'(théorique)'} · vert : moyenne et objectif.</div>
  <p>Au ${fd(c.end)} : <b>${r(atEnd,1)} kg, environ ${r(bfEst(atEnd),1)} %</b><br>Dans ${horizon} j : ${r(at(horizon),1)} kg (${r(bfEst(at(horizon)),1)} %)<br>Objectif atteint : <b>${eta}</b>${realTdee()?'<br>Dépense réelle estimée : '+r(realTdee())+' kcal/jour':''}</p>
  <div class="mu">Estimation (marge de ± 3 points sur le gras). Une projection en ligne droite surestime la perte à long terme.</div></div>
+ ${deficitCard()}
  ${scaleCard()}
  ${waist.length?`<div class="card"><h2>Tour de taille (cm)</h2>${chart([{p:waist,c:'var(--ac)'},{p:waist,c:'var(--ac)',dots:1}],waist[0][0],waist[waist.length-1][0])}</div>`:''}
  <div class="card"><h2>Semaines</h2>${wk||'<p class="mu">Pas encore de données.</p>'}</div>
@@ -201,7 +218,7 @@ muscu(){const d=day();
  <div class="card"><h2>Progression : ${esc(exo)} (${bw?'reps':'1RM estimé'})</h2>${hist.length?chart([{p:hist.map(k=>[k,e1(k)]),c:'var(--ac)'},{p:hist.map(k=>[k,e1(k)]),c:'var(--ac)',dots:1}],hist[0],hist[hist.length-1]):'<p class="mu">Pas encore de données.</p>'}</div>`},
 plus(){const c=S.cfg||{},a=S.cfg?autoTargets(c):null;
  return`<div class="card"><h2>${S.cfg?'Mon objectif':'Commençons'}</h2><div class="row">${field('w0','Poids départ (kg)',c.w0)}${field('bf0','Gras actuel (%)',c.bf0)}</div>
- <div class="row">${field('bfg','Gras visé (%)',c.bfg)}${field('h','Taille (cm)',c.h)}</div>
+ <div class="row">${field('bfg','Gras visé (%)',c.bfg)}${field('h','Taille (cm)',c.h)}${field('age','Âge',c.age)}</div>
  <div class="row">${field('start','Début',c.start||today(),'type="date"')}${field('end','Échéance',c.end||add(today(),30),'type="date"')}</div>
  ${S.cfg?`<div class="row">${field('kcal','kcal',c.kcal)}${field('p','Prot. (g)',c.p)}${field('g','Gluc. (g)',c.g)}${field('f','Lip. (g)',c.f)}</div>`:''}
  <button class="p" data-a="cfg">Enregistrer</button>${S.cfg?'<button data-a="recalc" style="margin-top:8px">Recalculer les cibles</button>':''}
@@ -238,7 +255,7 @@ const A={
  set:()=>{const kg=num($('#kg').value),n=num($('#n').value);if(kg==null||!(n>0)){alert('Indique la charge (0 = poids du corps) et les reps.');return false}(edit().sets||(edit().sets=[])).push({e:exo,kg,n})},
  dels:b=>{edit().sets.splice(b.dataset.i,1)},
  timer:()=>{clearInterval(timer);const end=Date.now()+120000;timer=setInterval(()=>{const s=Math.max(0,Math.round((end-Date.now())/1000)),e=$('#tm');if(e)e.textContent=s?Math.floor(s/60)+':'+String(s%60).padStart(2,'0'):'Go !';if(!s){clearInterval(timer);navigator.vibrate&&navigator.vibrate(400)}},250);return false},
- cfg:()=>{const c={};for(const i of['w0','bf0','bfg','h','kcal','p','g','f']){const e=$('#'+i);if(e)c[i]=num(e.value)}c.start=$('#start').value;c.end=$('#end').value;
+ cfg:()=>{const c={};for(const i of['w0','bf0','bfg','h','age','kcal','p','g','f']){const e=$('#'+i);if(e)c[i]=num(e.value)}c.start=$('#start').value;c.end=$('#end').value;
   if(!(c.w0>40&&c.w0<250&&c.bf0>4&&c.bf0<60&&c.bfg>=8&&c.bfg<c.bf0&&c.start&&c.end>c.start)){alert('Vérifie : poids, gras actuel, gras visé (8 % minimum, sous l\'actuel) et dates.');return false}
   const a=autoTargets(c),first=!S.cfg,o=S.cfg||{};for(const k of['kcal','p','g','f'])if(!c[k])c[k]=first?a[k]:o[k];
   if(c.kcal<1800){c.kcal=1800;alert('Minimum fixé à 1800 kcal.')}S.cfg=c;if(first){tab='jour'}else alert('Enregistré.')},
@@ -251,9 +268,10 @@ const A={
  reset:()=>{if(confirm('Effacer définitivement toutes les données ?')){localStorage.removeItem(KEY);location.reload()}return false}};
 document.addEventListener('click',e=>{const b=e.target.closest('[data-a]');if(!b)return;if(A[b.dataset.a](b)!==false){save();render()}});
 const LIM={bf:[3,60],mm:[10,150],mmp:[10,90],bone:[1,8],water:[20,80],w:[30,250],waist:[40,200],neck:[20,70],sleep:[0,16],energy:[1,5],pain:[0,10]};
-function refresh(){save();const e=$('#sum');if(e)e.innerHTML=summary();const s=$('#saved');if(s)s.textContent='✓ enregistré'}
+function refresh(){save();const e=$('#sum');if(e)e.innerHTML=summary();const p=$('#spent');if(p)p.innerHTML=spentBody();const s=$('#saved');if(s)s.textContent='✓ enregistré'}
 document.addEventListener('input',e=>{const t=e.target,i=t.id;
  if(LIM[i]){const v=num(t.value);if(v!=null&&v>=LIM[i][0]&&v<=LIM[i][1]){edit()[i]=v;refresh()}else if(t.value===''){delete edit()[i];refresh()}}
+ else if(i=='steps'){const v=num(t.value);S.steps=S.steps||{};if(v>=0&&v<=60000)S.steps[monday(cur)]=v;else delete S.steps[monday(cur)];save();$('#spent').innerHTML=spentBody()}
  else if(i=='note'){edit().note=t.value;save()}
  else if(i=='fq'){fq=t.value;$('#flist').innerHTML=foodList()}
  else if(i=='eq'){eq=t.value;$('#elist').innerHTML=exoList()}
@@ -269,10 +287,11 @@ function newDay(){const t=today();if(t!=lastToday){if(cur==lastToday)cur=t;lastT
 document.addEventListener('visibilitychange',()=>{if(!document.hidden)newDay()});addEventListener('pageshow',newDay);addEventListener('focus',newDay);setInterval(newDay,60000);
 /* une sauvegarde importée ne doit contenir que des nombres là où on les affiche */
 function clean(o){const N=v=>typeof v=='number'&&isFinite(v),D=s=>/^\d{4}-\d\d-\d\d$/.test(s),F=a=>(a||[]).map(f=>{const x=[String(f[0]),...[1,2,3,4].map(i=>+f[i]||0)];if(f[5])x.push(String(f[5]));return x});
- if(!o.cfg||!D(o.cfg.start)||!D(o.cfg.end))throw 0;const cfg={start:o.cfg.start,end:o.cfg.end};for(const k of['w0','bf0','bfg','h','kcal','p','g','f'])cfg[k]=N(o.cfg[k])?o.cfg[k]:null;
+ if(!o.cfg||!D(o.cfg.start)||!D(o.cfg.end))throw 0;const cfg={start:o.cfg.start,end:o.cfg.end};for(const k of['w0','bf0','bfg','h','age','kcal','p','g','f'])cfg[k]=N(o.cfg[k])?o.cfg[k]:null;
  const days={};for(const k in o.days){if(!D(k))continue;const a=o.days[k],d={food:F(a.food),sets:(a.sets||[]).map(s=>({e:String(s.e),kg:+s.kg||0,n:+s.n||0})),walk:(a.walk||[]).map(x=>x.slice(0,3).map(v=>+v||0))};
   for(const i of Object.keys(LIM))if(N(a[i]))d[i]=a[i];for(const i of['complet','free','muscu'])d[i]=!!a[i];if(a.note)d.note=String(a.note);days[k]=d}
- return{cfg,days,foods:F(o.foods),meal:F(o.meal),backup:D(o.backup)?o.backup:undefined}}
+ const steps={};for(const k in o.steps||{})if(D(k)&&N(o.steps[k]))steps[k]=o.steps[k];
+ return{cfg,days,steps,foods:F(o.foods),meal:F(o.meal),backup:D(o.backup)?o.backup:undefined}}
 render();
 navigator.storage&&navigator.storage.persist&&navigator.storage.persist();
 if('serviceWorker'in navigator&&(location.protocol=='https:'||location.hostname=='localhost'))navigator.serviceWorker.register('sw.js').catch(()=>{});
